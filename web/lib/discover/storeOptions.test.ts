@@ -1,4 +1,6 @@
 // TM11-81 (REQ012): which stores the detail panel offers, and which links are safe to open.
+// TM11-80 (REQ008): whether each one is owned, can be bought on a linked platform, or
+// can only be viewed.
 
 import { describe, expect, it } from "vitest";
 import { noStoreLinkText, safeStoreUrl, storeOptions } from "./storeOptions";
@@ -12,21 +14,21 @@ describe("storeOptions", () => {
     expect(
       storeOptions({ available_platforms: ["xbox", "steam"], purchase_links: { steam: STEAM } }),
     ).toEqual([
-      { platform: "steam", label: "Steam", href: STEAM },
-      { platform: "xbox", label: "Xbox", href: null },
+      { platform: "steam", label: "Steam", href: STEAM, action: "view" },
+      { platform: "xbox", label: "Xbox", href: null, action: "unavailable" },
     ]);
   });
 
   it("still offers a stored link for a platform the game isn't listed on", () => {
     expect(storeOptions({ available_platforms: [], purchase_links: { epic: EPIC } })).toEqual([
-      { platform: "epic", label: "Epic", href: EPIC },
+      { platform: "epic", label: "Epic", href: EPIC, action: "view" },
     ]);
   });
 
   it("reads keys and platforms in any case, once each", () => {
     expect(
       storeOptions({ available_platforms: ["STEAM", "steam"], purchase_links: { STEAM: STEAM } }),
-    ).toEqual([{ platform: "steam", label: "Steam", href: STEAM }]);
+    ).toEqual([{ platform: "steam", label: "Steam", href: STEAM, action: "view" }]);
   });
 
   it("offers nothing when the game has no platforms and no links", () => {
@@ -42,7 +44,9 @@ describe("storeOptions", () => {
 
   it("keeps a platform whose link isn't safe, with no link", () => {
     const detail = { available_platforms: ["xbox"], purchase_links: { xbox: "javascript:alert(1)" } };
-    expect(storeOptions(detail)).toEqual([{ platform: "xbox", label: "Xbox", href: null }]);
+    expect(storeOptions(detail)).toEqual([
+      { platform: "xbox", label: "Xbox", href: null, action: "unavailable" },
+    ]);
   });
 });
 
@@ -93,4 +97,54 @@ describe("safeStoreUrl: https on the store's own host, as check_link allows", ()
 
 it("says plainly when a platform has no store link", () => {
   expect(noStoreLinkText("Xbox")).toBe("No Xbox store link yet");
+});
+
+// ───── TM11-80: ownership and linked platforms ─────
+
+const game = (owned_on: string[] = []) => ({
+  available_platforms: ["steam", "xbox"],
+  purchase_links: { steam: STEAM, xbox: XBOX },
+  owned_on,
+});
+
+describe("storeOptions: ownership and linked platforms", () => {
+  it("marks an owned platform owned, with no link to buy it again", () => {
+    expect(storeOptions(game(["steam"]), ["steam"])[0]).toEqual({
+      platform: "steam",
+      label: "Steam",
+      href: null,
+      action: "owned",
+    });
+  });
+
+  it("offers to buy on a linked platform the player doesn't own it on", () => {
+    expect(storeOptions(game(), ["xbox"])[1]).toEqual({
+      platform: "xbox",
+      label: "Xbox",
+      href: XBOX,
+      action: "buy",
+    });
+  });
+
+  it("only offers a neutral view on a platform the player hasn't linked", () => {
+    expect(storeOptions(game(), [])[0]).toMatchObject({ href: STEAM, action: "view" });
+  });
+
+  it("falls back when there is no link, linked or not", () => {
+    const noLinks = { ...game(), purchase_links: {} };
+    expect(storeOptions(noLinks, ["steam"]).map((s) => s.action)).toEqual([
+      "unavailable",
+      "unavailable",
+    ]);
+  });
+
+  it("lists a platform the player owns it on even when the game doesn't list it", () => {
+    const ownedOnly = { available_platforms: [], purchase_links: {}, owned_on: ["epic"] };
+    const options = storeOptions(ownedOnly);
+    expect(options).toEqual([{ platform: "epic", label: "Epic", href: null, action: "owned" }]);
+  });
+
+  it("reads linked platforms in any case", () => {
+    expect(storeOptions(game(), ["XBOX"])[1].action).toBe("buy");
+  });
 });
