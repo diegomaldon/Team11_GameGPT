@@ -250,6 +250,18 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
   the description, and store links.
 - **Store links** come only from the API's `purchase_links`. The contract says never
   to build one client-side, so a game without them says so.
+- **Where to buy (TM11-81, REQ012):** one row for every platform the game is on or has
+  a link for, in badge order (`storeOptions()` in `lib/discover/storeOptions.ts`). A
+  stored link reads **View on Steam** and opens the store in a new tab
+  (`rel="noopener noreferrer"`, "opens in a new tab" for screen readers), so the panel
+  stays open behind it. A platform with no link shows the fallback **No Xbox store link
+  yet** (`noStoreLinkText()`). A game with no platforms and no links reads
+  **Unavailable**. GameGPT sells nothing: no price, cart or request of its own.
+- **Link safety:** before a link goes into an `href`, `safeStoreUrl()` checks it again
+  as defence in depth: https, the store's own host (the same allowlist as
+  `check_link` in `scripts/purchase_links.py`), no credentials, no port, and a Steam
+  link must be an `/app/<id>` page. A link that fails is treated as no link. A platform
+  with no known store gets no row, so there's never a "No Other store link yet".
 - **Missing data:** every missing field reads **Unavailable**, faded. A game with no
   catalogue id (an unmatched import) or one the API answers 404 for shows the same
   layout with every field unavailable and a note that it isn't in the catalogue yet.

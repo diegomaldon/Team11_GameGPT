@@ -232,3 +232,43 @@ it("closes on Escape and on the Close button", async () => {
   await user.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledTimes(2);
 });
+
+describe("TM11-81: purchase links with an unavailable fallback (REQ012)", () => {
+  const stores = () =>
+    within(screen.getByRole("dialog")).getByRole("heading", { name: "Where to buy" })
+      .parentElement!;
+
+  it("shows each store as a labelled link that opens in a new tab", async () => {
+    open({ gameId: STARDEW, title: "Stardew Valley" });
+    const link = await screen.findByRole("link", { name: "View on Steam (opens in a new tab)" });
+    expect(link.getAttribute("href")).toBe("https://store.steampowered.com/app/413150");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("says a platform has no store link instead of leaving it out", async () => {
+    // Stardew is on Steam and Xbox, but only Steam has a stored link.
+    open({ gameId: STARDEW, title: "Stardew Valley" });
+    await screen.findByTestId("game-detail");
+    expect(stores().textContent).toContain("No Xbox store link yet");
+    expect(within(stores()).getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("stays open after a store link is clicked", async () => {
+    const { onClose } = open({ gameId: STARDEW, title: "Stardew Valley" });
+    const link = await screen.findByRole("link", { name: "View on Steam (opens in a new tab)" });
+    await userEvent.setup().click(link);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId("game-detail")).toBeTruthy();
+  });
+
+  it("only hands off to the store: no request, price or checkout of its own", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    open({ gameId: STARDEW, title: "Stardew Valley" });
+    const link = await screen.findByRole("link", { name: "View on Steam (opens in a new tab)" });
+    await userEvent.setup().click(link);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(stores().textContent).not.toMatch(/\$|price|checkout|cart/i);
+    fetchSpy.mockRestore();
+  });
+});
