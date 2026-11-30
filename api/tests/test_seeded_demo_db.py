@@ -181,15 +181,17 @@ def test_recommend_and_feedback_work_end_to_end_for_the_demo_user(demo_user):
         assert not owned_titles & {r["title"] for r in recs}
 
         first = recs[0]
-        vote = client.post("/api/feedback", json={
-            "query_id": query_id, "game_id": first["game_id"],
-            "title": first["title"], "rank": first["rank"], "vote": "up",
+        # TM11-83: typed feedback with a comment, stored once.
+        feedback = client.post("/api/feedback", json={
+            "query_id": query_id, "rank": first["rank"],
+            "feedback_type": "WISHLISTED", "comment": "next weekend",
         })
-        assert vote.status_code == 204
+        assert feedback.status_code == 201
         stored = asyncio.run(_fetch(
-            "select vote from recommendation_feedback where query_id = %s", query_id,
+            "select feedback_type, comment from recommendation_feedback where query_id = %s",
+            query_id,
         ))
-        assert stored == [("up",)]
+        assert stored == [("WISHLISTED", "next weekend")]
     finally:
         # Keep a dev database's demo history as seeded; feedback cascades.
         asyncio.run(_delete_query(query_id))
