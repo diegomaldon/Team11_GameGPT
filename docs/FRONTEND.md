@@ -308,7 +308,10 @@ web/
 - `lib/api/client.ts` — typed fetch wrapper: `recommend()`, `sendFeedback()`,
   `getLibrary()`, `getHistory()`, `syncLibrary()`. Base URL from `NEXT_PUBLIC_API_URL`
   (default `http://localhost:8000`). Throws `ApiError` on non-2xx, and on a timeout for
-  recommend, library and history (TM11-77).
+  recommend, library and history (TM11-77). `sendFeedback()` resolves with the feedback
+  as stored (TM11-83). A repeat for the same recommendation resolves with the first one
+  and `duplicate: true` rather than throwing, and fixture mode keeps the same
+  first-wins rule.
 - `lib/api/schema.d.ts` — generated from `openapi.json` via `npm run gen:api`
   (`openapi-typescript`). Regenerate whenever the API contract changes.
 - `lib/api/types.ts` — convenience aliases over the generated schema.
