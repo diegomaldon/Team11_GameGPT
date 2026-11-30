@@ -7,16 +7,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, getGame, REQUEST_TIMEOUT_CODE } from "@/lib/api/client";
+import { ApiError, getGame, recordGameView, REQUEST_TIMEOUT_CODE } from "@/lib/api/client";
 import { fixtureGetGame } from "@/lib/api/fixtures";
 import type { DetailTarget } from "@/lib/discover/gameDetail";
 import { GameDetailPanel } from "./GameDetailPanel";
-import { clearGameCache, loadGame } from "@/lib/discover/gameDetailCache";
+import { clearGameCache, loadGame, retryPolicy } from "@/lib/discover/gameDetailCache";
 import { LinkedPlatformsContext } from "@/lib/account/linkedPlatformsContext";
 
 vi.mock("@/lib/api/client", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/api/client")>()),
   getGame: vi.fn(),
+  recordGameView: vi.fn(async () => {}),
 }));
 vi.mock("@/components/discover/GameArt", () => ({ GameArt: () => null }));
 
@@ -52,6 +53,7 @@ function fact(label: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   clearGameCache(); // fetched details persist for the session (TM11-78)
+  retryPolicy.delayMs = 0; // TM11-79's one automatic retry, without a real wait
   vi.mocked(getGame).mockImplementation(async (id) => fixtureGetGame(id));
 });
 afterEach(cleanup);
@@ -200,10 +202,11 @@ describe("AC3: missing fields render as unavailable rather than blank or broken"
 });
 
 describe("When the details can't be read (TM11-77 detail scenario)", () => {
+  const unavailable = () => new ApiError("GET /api/games/x failed", 503, null, "game_detail_failed");
+
   it("says so with a retry, and the retry loads the game", async () => {
-    vi.mocked(getGame).mockRejectedValueOnce(
-      new ApiError("GET /api/games/x failed", 503, null, "game_detail_failed"),
-    );
+    // Fails the automatic retry too (TM11-79), so the error shows.
+    vi.mocked(getGame).mockRejectedValueOnce(unavailable()).mockRejectedValueOnce(unavailable());
     const user = userEvent.setup();
     open({ gameId: STARDEW, title: "Stardew Valley" });
 
@@ -213,6 +216,15 @@ describe("When the details can't be read (TM11-77 detail scenario)", () => {
 
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
     await screen.findByTestId("game-detail");
+    expect(getGame).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a one-off failure by itself, so the player never sees it (TM11-79)", async () => {
+    vi.mocked(getGame).mockRejectedValueOnce(unavailable());
+    open({ gameId: STARDEW, title: "Stardew Valley" });
+
+    await screen.findByTestId("game-detail");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(getGame).toHaveBeenCalledTimes(2);
   });
 
@@ -222,6 +234,39 @@ describe("When the details can't be read (TM11-77 detail scenario)", () => {
     );
     open({ gameId: STARDEW, title: "Stardew Valley" });
     expect((await screen.findByRole("alert")).textContent).toContain("Try again");
+  });
+});
+
+describe("TM11-79: opening the panel logs a page view", () => {
+  it("once, with the game id and the surface it came from", async () => {
+    open({ gameId: STARDEW, title: "Stardew Valley", source: "recommendation" });
+    await screen.findByTestId("game-detail");
+
+    expect(recordGameView).toHaveBeenCalledTimes(1);
+    expect(recordGameView).toHaveBeenCalledWith(STARDEW, "recommendation");
+  });
+
+  it("not again on Try again: a retry is the same view", async () => {
+    vi.mocked(getGame)
+      .mockRejectedValueOnce(new ApiError("x", 503))
+      .mockRejectedValueOnce(new ApiError("x", 503));
+    const user = userEvent.setup();
+    open({ gameId: STARDEW, title: "Stardew Valley", source: "library" });
+
+    const alert = await screen.findByRole("alert");
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await screen.findByTestId("game-detail");
+    expect(recordGameView).toHaveBeenCalledTimes(1);
+  });
+
+  it("not for a game with no catalogue id, since there's nothing to log it against", () => {
+    open({ gameId: null, title: "Halo Infinite", source: "library" });
+    expect(recordGameView).not.toHaveBeenCalled();
+  });
+
+  it("not for a prefetch: loading details in the background isn't a view", async () => {
+    await loadGame(RUST);
+    expect(recordGameView).not.toHaveBeenCalled();
   });
 });
 

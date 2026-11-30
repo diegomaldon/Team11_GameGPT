@@ -31,6 +31,7 @@ route is served, or a served route has no section.
 | Search | [`POST /api/recommend`](#post-apirecommend): ranked recommendations with reasons | live |
 | History | [`GET /api/history`](#get-apihistory): past queries and their results (TM11-64) | live |
 | Detail | [`GET /api/games/{game_id}`](#get-apigamesgame_id): one game's detail panel (TM11-78) | live |
+| Detail | [`POST /api/games/{game_id}/views`](#post-apigamesgame_idviews): log that the panel was opened (TM11-79) | live |
 | All | [Errors](#errors): the four error shapes and every error code | live |
 
 ## Conventions
@@ -706,11 +707,44 @@ empty.
 |--------|---------|------|
 | 404 | `game_not_found` | no catalogue game with this id |
 | 422 | | `game_id` isn't a uuid (shape 2 in [Errors](#errors)) |
-| 503 | `game_detail_failed` | anything else; the cause is only logged |
+| 503 | `game_detail_failed` | the game couldn't be read after retries; the cause is only logged |
 
 - Register the route after `GET /api/games/search`. Otherwise `search` is read as
   a `game_id` and answers 422.
-- Page-view logging (TM11-79) is a separate write and not part of this response.
+- Both database reads retry a transient error (dropped connection, pooler
+  hiccup) up to 3 attempts before giving up (TM11-79).
+- If ownership still can't be read, the game comes back with `owned_on: []`
+  rather than a 503, and `game_detail.ownership_unavailable` is logged.
+  Ownership is matched on `game_id` and `steam_appid`, like recommend's dedup.
+- Page-view logging is a separate write,
+  [`POST /api/games/{game_id}/views`](#post-apigamesgame_idviews), not part of
+  this response: Discover prefetches details, so a GET isn't a view.
+
+## `POST /api/games/{game_id}/views`
+
+Logs that the user opened a game's detail panel (TM11-79, REQ009). The web app
+sends it once per open, fire-and-forget; it never blocks or fails the panel.
+Writes one `game.viewed` log line with `game_id`, `viewer_id` and `source`
+([OBSERVABILITY.md](OBSERVABILITY.md)); nothing is stored in the database.
+
+| Path | Type | Notes |
+|------|------|-------|
+| `game_id` | uuid | the game whose panel was opened |
+
+**Request** (body optional)
+```json
+{ "source": "recommendation" }
+```
+| Field | Type | Notes |
+|-------|------|-------|
+| `source` | string \| null | where the panel was opened from: `recommendation`, `library` or `history` |
+
+**204**, no body.
+
+**Errors**
+| Status | `error` | When |
+|--------|---------|------|
+| 422 | | `game_id` isn't a uuid, or `source` isn't one of the three (shape 2 in [Errors](#errors)) |
 
 ## `POST /api/library/manual`
 

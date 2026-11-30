@@ -22,8 +22,14 @@
 // TM11-80 (REQ008): each row also says what the player can do there. Owned there reads
 // "Owned on Steam" with no link; a platform they've linked offers "Buy on"; one they
 // haven't gets a neutral "View on". Linked platforms come from LinkedPlatformsContext.
+//
+// TM11-79: each open logs one page view (POST /api/games/{game_id}/views) with the
+// surface it came from. Prefetches and Try again aren't views, so it's sent here, not
+// from the cache. A transient read failure is retried once by the cache before the
+// error shows.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { recordGameView } from "@/lib/api/client";
 import { loadGame, peekGame } from "@/lib/discover/gameDetailCache";
 import { ApiError } from "@/lib/api/apiError";
 import type { GameDetail } from "@/lib/api/types";
@@ -78,6 +84,14 @@ function DetailBody({ target }: { target: DetailTarget }) {
     return cached ? { status: "ready", detail: cached } : { status: "loading" };
   });
   const [attempt, setAttempt] = useState(0);
+
+  // Once per open. The ref survives StrictMode's dev-only second effect run.
+  const viewLogged = useRef(false);
+  useEffect(() => {
+    if (!target.gameId || viewLogged.current) return;
+    viewLogged.current = true;
+    void recordGameView(target.gameId, target.source);
+  }, [target.gameId, target.source]);
 
   useEffect(() => {
     const gameId = target.gameId;

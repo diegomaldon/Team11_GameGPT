@@ -43,6 +43,8 @@ import type {
   FeedbackRequest,
   GameDetail,
   GameSearchResponse,
+  GameViewRequest,
+  GameViewSource,
   HistoryResponse,
   LibraryResponse,
   LibrarySyncJob,
@@ -188,6 +190,25 @@ export async function getGame(gameId: string): Promise<GameDetail> {
     {},
     { timeoutMs: READ_TIMEOUT_MS },
   )) as GameDetail;
+}
+
+/**
+ * POST /api/games/{game_id}/views — log that a detail panel was opened (TM11-79). A
+ * view is a signal, not something the player waits on: this never throws, and a
+ * failure only loses the log line.
+ */
+export async function recordGameView(gameId: string, source?: GameViewSource): Promise<void> {
+  if (USE_FIXTURES) return;
+  const body: GameViewRequest = source ? { source } : {};
+  try {
+    await request<void>(
+      `/api/games/${encodeURIComponent(gameId)}/views`,
+      { method: "POST", body: JSON.stringify(body) },
+      { timeoutMs: READ_TIMEOUT_MS },
+    );
+  } catch {
+    // Deliberately ignored; see above.
+  }
 }
 
 /**

@@ -280,6 +280,14 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
   It isn't treated as an error.
 - **Loading and errors:** TM11-76's `DetailSkeleton` while the fetch runs. A failed or
   timed-out read shows TM11-77's "Couldn't load this game's details" with Try again.
+  A transient failure (a 5xx, or a request that never reached the API) is first
+  retried once by itself after a second (TM11-79), so a blip never reaches the player.
+  A 404, another 4xx or a timeout isn't retried.
+- **Page views (TM11-79):** each open sends `recordGameView()`, i.e.
+  `POST /api/games/{game_id}/views`, once, with the `DetailTarget`'s `source`
+  (`recommendation`, `library` or `history`). Prefetches and Try again aren't views. It
+  is fire-and-forget and never throws, so a failed log can't affect the panel. A game
+  with no catalogue id isn't logged.
 - **Cache and prefetch:** fetched details stay in memory for the session
   (`lib/discover/gameDetailCache.ts`, 10-minute expiry, 100 games). A game opened again
   shows at once with no skeleton, and Discover prefetches every pick's details as soon as
@@ -288,9 +296,9 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
   failed read is never cached, so Try again really retries.
 - **Keyboard:** Esc closes it. The Discover search's `/` shortcut does nothing while a
   dialog is open, so it can't start a search behind the panel.
-- **Not here:** page-view logging is TM11-79 and the full history page is TM11-84.
-- Tests: `GameDetailPanel.test.tsx` and `gameDetail.test.ts`, grouped by acceptance
-  criterion, plus the TM11-78 blocks in `app/(app)/page.test.tsx` and
+- **Not here:** the full history page is TM11-84.
+- Tests: `GameDetailPanel.test.tsx`, `gameDetail.test.ts` and `gameDetailCache.test.ts`,
+  grouped by acceptance criterion, plus the TM11-78 blocks in `app/(app)/page.test.tsx` and
   `app/(app)/library/page.test.tsx` for each surface. API: `api/tests/test_game_detail.py`.
 
 ---
