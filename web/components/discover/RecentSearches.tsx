@@ -5,15 +5,18 @@
 // opens the detail panel. Reads GET /api/history (TM11-64), and reloads after each
 // new search so the one just made shows up.
 //
-// This is the minimal history surface; TM11-84 grows it into the full history page
-// (and TM11-85/87 add paging, filters and re-running a query). A failed read shows
-// TM11-77's "history temporarily unavailable" panel with a retry.
+// This is the short history surface; "See all history" opens the full History page
+// (TM11-84), and TM11-85/87 add paging, filters and re-running a query. A failed read
+// shows TM11-77's "history temporarily unavailable" panel with a retry.
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getHistory } from "@/lib/api/client";
 import type { HistoryEntry } from "@/lib/api/types";
 import { describeFailure, type FailureState } from "@/lib/api/failureState";
-import { targetFromHistory, type DetailTarget } from "@/lib/discover/gameDetail";
+import type { DetailTarget } from "@/lib/discover/gameDetail";
+import { newestFirst } from "@/lib/history/history";
+import { HistoryEntryItem } from "@/components/history/HistoryEntryItem";
 import { ServiceError } from "@/components/ServiceError";
 
 /** How many past searches Discover shows. */
@@ -23,11 +26,6 @@ type Load =
   | { status: "loading" }
   | { status: "ready"; items: HistoryEntry[] }
   | { status: "failed"; failure: FailureState };
-
-const searchedOn = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-});
 
 export function RecentSearches({
   refreshKey,
@@ -43,7 +41,8 @@ export function RecentSearches({
   useEffect(() => {
     let cancelled = false;
     getHistory(RECENT_SEARCH_LIMIT).then(
-      (res) => !cancelled && setLoad({ status: "ready", items: res.items }),
+      // Same order as the History page, so the two lists never disagree (PR #77 review).
+      (res) => !cancelled && setLoad({ status: "ready", items: newestFirst(res.items) }),
       (err: unknown) =>
         !cancelled && setLoad({ status: "failed", failure: describeFailure(err, "history") }),
     );
@@ -54,9 +53,17 @@ export function RecentSearches({
 
   return (
     <section aria-labelledby="recent-searches-heading" className="mx-auto mt-16 max-w-[880px]">
-      <h2 id="recent-searches-heading" className="mb-4 font-display text-[28px]">
-        Recent searches
-      </h2>
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 id="recent-searches-heading" className="font-display text-[28px]">
+          Recent searches
+        </h2>
+        <Link
+          href="/history"
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-[var(--heading)] underline-offset-4 hover:underline"
+        >
+          See all history
+        </Link>
+      </div>
 
       {load.status === "loading" && (
         <p role="status" className="text-sm text-[var(--ink-faint)]">
@@ -76,51 +83,15 @@ export function RecentSearches({
 
       {load.status === "ready" && load.items.length > 0 && (
         <ul className="flex flex-col gap-3">
-          {load.items.map((entry) => {
-            const games = entry.recommendations ?? [];
-            return (
-              <li
-                key={entry.query_id}
-                data-testid="recent-search"
-                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4"
-              >
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <q className="min-w-0 break-words text-[15px] font-semibold text-[var(--ink)]">
-                    {entry.query}
-                  </q>
-                  <time
-                    dateTime={entry.created_at}
-                    className="shrink-0 text-[13px] text-[var(--ink-faint)]"
-                  >
-                    {searchedOn.format(new Date(entry.created_at))}
-                  </time>
-                </div>
-                {games.length > 0 ? (
-                  <ul
-                    aria-label={`Games found for "${entry.query}"`}
-                    className="mt-2 flex flex-wrap gap-x-1 gap-y-1"
-                  >
-                    {games.map((rec) => (
-                      <li key={`${rec.rank}-${rec.title}`}>
-                        <button
-                          type="button"
-                          aria-haspopup="dialog"
-                          onClick={(e) => onOpen(targetFromHistory(rec), e.currentTarget)}
-                          className="min-h-11 rounded-full px-3 text-left text-sm font-medium text-[var(--heading)] underline-offset-4 hover:underline"
-                        >
-                          {rec.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-2 text-sm text-[var(--ink-faint)]">
-                    No games were saved for this search.
-                  </p>
-                )}
-              </li>
-            );
-          })}
+          {load.items.map((entry) => (
+            <HistoryEntryItem
+              key={entry.query_id}
+              entry={entry}
+              onOpen={onOpen}
+              compact
+              testId="recent-search"
+            />
+          ))}
         </ul>
       )}
     </section>

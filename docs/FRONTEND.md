@@ -14,6 +14,7 @@ surfaces, one cream accent, serif headings — no gradients.
 - [No-results and error states (TM11-77)](#no-results-and-error-states-tm11-77)
 - [Result cards (TM11-75)](#result-cards-tm11-75)
 - [Game detail panel (TM11-78)](#game-detail-panel-tm11-78)
+- [History (TM11-84)](#history-tm11-84)
 - [Structure](#structure)
 - [API client & types](#api-client--types)
 - [Mock store](#mock-store)
@@ -31,9 +32,10 @@ surfaces, one cream accent, serif headings — no gradients.
 | `/register` | `app/register/page.tsx` | Email registration, same split layout |
 | `/` | `app/(app)/page.tsx` | **Discover** — featured spotlight, popular strip, "Describe a vibe" with grouped prompts, ranked picks with cover art, 👍/👎 |
 | `/library` | `app/(app)/library/page.tsx` | Owned games as a cover grid, title search, sort, platform filters, manual **Add game**, CSV import, Refresh |
+| `/history` | `app/(app)/history/page.tsx` | **History** (TM11-84) — every past search, newest first, with its games; any game opens the detail panel |
 | `/settings` | `app/(app)/settings/page.tsx` | Profile, linked accounts (`components/account/LinkedAccountsCard.tsx`), preferences, danger zone |
 
-`(app)` is a route group (no URL segment). Its `layout.tsx` wraps the three
+`(app)` is a route group (no URL segment). Its `layout.tsx` wraps the four
 authenticated pages in `AppShell` (header with the centred pill navigation and
 the account button) and redirects to `/signin` when signed out.
 
@@ -281,6 +283,39 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
 - Tests: `GameDetailPanel.test.tsx` and `gameDetail.test.ts`, grouped by acceptance
   criterion, plus the TM11-78 blocks in `app/(app)/page.test.tsx` and
   `app/(app)/library/page.test.tsx` for each surface. API: `api/tests/test_game_detail.py`.
+
+---
+
+## History (TM11-84)
+
+`/history` (`app/(app)/history/page.tsx`) lists past searches for REQ037.
+
+- **What each entry shows:** the query in quotes, when it was made (date and time in the
+  viewer's time zone, `searchedAt()` in `lib/history/history.ts`) and the games it
+  returned, best first, each with its rank. Entries are sorted newest first by
+  `newestFirst()` even though the API already sends them that way; an unparseable
+  timestamp reads "Unknown time" and sorts last.
+- **Opening a game:** each title is a button that opens `GameDetailPanel` through
+  `targetFromHistory()`, so the panel shows "Why it fits" and TM11-79 logs the view with
+  source `history`. Closing it returns focus to the title.
+- **Shared with Discover:** the entry is `components/history/HistoryEntryItem.tsx`. Discover's
+  Recent searches (TM11-78) uses it in `compact` form (date only, no ranks), sorts with the
+  same `newestFirst()`, and links to this page with **See all history**. Each game's list
+  item carries `value={rank}`, and `<time dateTime>` is set only for a valid timestamp.
+- **States:** `HistorySkeleton` (in `components/Skeletons.tsx`, with sr-only "Loading your
+  history…" so it's announced) while loading; "No searches yet" with **Make your first
+  search** (a link to Discover) when there's nothing; TM11-77's "History is temporarily
+  unavailable" with **Try again** when the read fails or times out.
+- **Limit:** one request for the API's maximum of 50 (`HISTORY_PAGE_LIMIT`). At 50 the count
+  reads "Your 50 most recent searches", since older ones may exist. TM11-85 adds paging and
+  TM11-87 filters and re-running a query.
+- **Navigation:** History is the third pill in the header. Below 390px the pill drops its
+  icons and tightens padding and text so all four fit at 320px; `e2e/responsive.spec.ts`
+  checks the page at every width.
+- Tests: `app/(app)/history/page.test.tsx` (one block per acceptance criterion plus the
+  rainy-day path), `lib/history/history.test.ts`, `components/history/HistoryEntryItem.test.tsx`,
+  `components/discover/RecentSearches.test.tsx` and the `HistorySkeleton` block in
+  `components/Skeletons.test.tsx`.
 
 ---
 

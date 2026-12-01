@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import { DetailSkeleton, LibrarySkeleton, ResultsSkeleton } from "./Skeletons";
+import { DetailSkeleton, HistorySkeleton, LibrarySkeleton, ResultsSkeleton } from "./Skeletons";
 import type { GridShape } from "./library/VirtualGrid";
 
 afterEach(cleanup);
@@ -65,5 +65,21 @@ describe("DetailSkeleton", () => {
   it("is announced as loading the game's details", () => {
     render(<DetailSkeleton />);
     expect(screen.getByRole("status", { name: "Loading game details…" })).toBeTruthy();
+  });
+});
+
+describe("HistorySkeleton (TM11-84)", () => {
+  it("is announced as loading the history, by text a screen reader actually reads", () => {
+    render(<HistorySkeleton />);
+    const status = screen.getByRole("status", { name: "Loading your history…" });
+    // The name comes from visible-to-screen-reader text inside the region, not an aria-label.
+    expect(status.getAttribute("aria-label")).toBeNull();
+    expect(status.textContent).toContain("Loading your history…");
+  });
+
+  it("draws one hidden placeholder per entry", () => {
+    render(<HistorySkeleton count={4} />);
+    expect(screen.getAllByTestId("history-skeleton")).toHaveLength(4);
+    expect(screen.getByRole("status").querySelector("ul")?.getAttribute("aria-hidden")).toBe("true");
   });
 });
