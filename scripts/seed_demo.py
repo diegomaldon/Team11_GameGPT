@@ -54,6 +54,7 @@ LOCAL_MIGRATIONS = (
     "20261012120000_owned_games_unique_manual_game.sql",
     "20261012130000_owned_games_import_method.sql",
     "20261020120000_owned_games_external_id.sql",
+    "20261130120000_recommendation_feedback_comment.sql",
 )
 
 # Every migration above is safe to rerun except 0002, which clears every vector
@@ -284,14 +285,19 @@ async def seed_demo_account(cur: Any, user_id: UUID) -> None:
             ],
         )
         await cur.executemany(
-            "insert into recommendation_feedback (id, query_id, game_id, title, rank, vote) "
-            "values (%s, %s, %s, %s, %s, %s) "
-            "on conflict (id) do update set vote = excluded.vote",
+            # A thumbs-down reads as NOT_INTERESTED, as the TM11-83 migration
+            # maps the rows it finds.
+            "insert into recommendation_feedback "
+            "(id, query_id, game_id, title, rank, vote, feedback_type) "
+            "values (%s, %s, %s, %s, %s, %s, "
+            "case when %s = 'down' then 'NOT_INTERESTED' end) "
+            "on conflict (id) do update set "
+            "vote = excluded.vote, feedback_type = excluded.feedback_type",
             [
                 (
                     str(q.feedback_id(rank)), str(q.query_id),
                     _str_or_none(game_ids, q.recommendations[rank - 1]),
-                    q.recommendations[rank - 1].title, rank, vote,
+                    q.recommendations[rank - 1].title, rank, vote, vote,
                 )
                 for rank, vote in q.votes
             ],

@@ -178,8 +178,9 @@ async def test_an_unknown_id_is_none(fake_db):
 
 @pytest.fixture
 def client():
-    with TestClient(create_app()) as c:
-        yield c
+    # No `with`: that runs the app lifespan, which warms the real embedding model
+    # (about 17 s, and a model download on CI) for routes that never embed.
+    return TestClient(create_app())
 
 
 @pytest.fixture
@@ -258,3 +259,85 @@ def test_games_search_still_routes_to_the_autocomplete(monkeypatch, client):
 
     assert res.status_code == 200
     assert res.json()["items"][0]["title"] == "Rust"
+
+
+# ── TM11-79: retry, degrade on ownership, and page views ──
+
+
+def test_ownership_is_checked_with_the_games_steam_appid(monkeypatch, fake_detail, client):
+    # Local-schema dedup matches owned rows by appid too, so the panel must pass it.
+    fake_detail(GameDetail(game_id=RUST, title="Rust", steam_appid=252490))
+    seen = []
+
+    async def owned_platforms(self, user_id, games):
+        seen.extend(games)
+        return {}
+
+    monkeypatch.setattr(DeduplicationService, "owned_platforms", owned_platforms)
+
+    assert client.get(f"/api/games/{RUST}").status_code == 200
+    assert [(g.game_id, g.steam_appid) for g in seen] == [(RUST, 252490)]
+
+
+def test_a_transient_ownership_error_is_retried(monkeypatch, fake_detail, client):
+    import psycopg
+
+    fake_detail(GameDetail(game_id=RUST, title="Rust"))
+    calls = []
+
+    async def flaky(self, user_id, games):
+        calls.append(1)
+        if len(calls) < 3:
+            raise psycopg.OperationalError("connection dropped")
+        return {RUST: ("steam",)}
+
+    monkeypatch.setattr(DeduplicationService, "owned_platforms", flaky)
+
+    res = client.get(f"/api/games/{RUST}")
+
+    assert res.status_code == 200
+    assert res.json()["owned_on"] == ["steam"]
+    assert len(calls) == 3
+
+
+def test_ownership_that_still_fails_degrades_instead_of_failing_the_panel(
+    monkeypatch, fake_detail, client, caplog,
+):
+    fake_detail(GameDetail(game_id=RUST, title="Rust", review_score=0.85))
+
+    async def down(self, user_id, games):
+        raise RuntimeError("owned_games unreadable")
+
+    monkeypatch.setattr(DeduplicationService, "owned_platforms", down)
+
+    res = client.get(f"/api/games/{RUST}")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert (body["title"], body["review_score"], body["owned_on"]) == ("Rust", 0.85, [])
+    [line] = [r for r in caplog.records if r.msg == "game_detail.ownership_unavailable"]
+    assert line.game_id == str(RUST) and line.error_type == "RuntimeError"
+
+
+def test_opening_the_panel_logs_a_page_view_with_the_viewer_and_game(client, caplog):
+    caplog.set_level("INFO", logger="gamegpt.games")
+
+    res = client.post(f"/api/games/{RUST}/views", json={"source": "library"})
+
+    assert res.status_code == 204
+    [line] = [r for r in caplog.records if r.msg == "game.viewed"]
+    assert line.game_id == str(RUST)
+    assert line.viewer_id  # the user the detail is read for
+    assert line.source == "library"
+
+
+def test_a_page_view_without_a_body_still_logs(client, caplog):
+    caplog.set_level("INFO", logger="gamegpt.games")
+    assert client.post(f"/api/games/{RUST}/views").status_code == 204
+    [line] = [r for r in caplog.records if r.msg == "game.viewed"]
+    assert line.source is None
+
+
+def test_a_page_view_rejects_an_unknown_source_and_a_bad_id(client):
+    assert client.post(f"/api/games/{RUST}/views", json={"source": "spam"}).status_code == 422
+    assert client.post("/api/games/not-a-uuid/views").status_code == 422

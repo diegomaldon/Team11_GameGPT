@@ -75,6 +75,7 @@ describe("AC2: what each surface opens the panel with", () => {
       steamAppid: 1145360,
       reason: "Fast runs.",
       platforms: ["steam"],
+      source: "recommendation",
     });
   });
 
@@ -84,6 +85,7 @@ describe("AC2: what each surface opens the panel with", () => {
       title: "Gone",
       steamAppid: undefined,
       reason: null,
+      source: "history",
     });
   });
 
@@ -93,7 +95,12 @@ describe("AC2: what each surface opens the panel with", () => {
       [{ id: "m1", title: "Rust", platform: "xbox", appid: 252490 }],
     );
     expect(row.platforms).toEqual(["steam", "xbox"]);
-    expect(targetFromLibrary(row)).toEqual({ gameId: "g-rust", title: "Rust", steamAppid: 252490 });
+    expect(targetFromLibrary(row)).toEqual({
+      gameId: "g-rust",
+      title: "Rust",
+      steamAppid: 252490,
+      source: "library",
+    });
   });
 
   it("a hand-added game with no catalogue id", () => {

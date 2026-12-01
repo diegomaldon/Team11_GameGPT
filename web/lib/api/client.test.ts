@@ -8,9 +8,12 @@ vi.mock("../auth/token", () => ({ getAccessToken: () => null }));
 const {
   ApiError,
   getHistory,
+  NETWORK_ERROR_CODE,
   getLibrary,
   recommend,
+  recordGameView,
   REQUEST_TIMEOUT_CODE,
+  sendFeedback,
   startLibrarySync,
 } = await import("./client");
 
@@ -92,10 +95,14 @@ describe("request time limits", () => {
     expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
   });
 
-  it("still reports a network failure as it is, not as a timeout", async () => {
+  it("reports a network failure as one, not as a timeout", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    await expect(recommend("cozy farming")).rejects.toBeInstanceOf(TypeError);
+    const err = await recommend("cozy farming").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe(NETWORK_ERROR_CODE);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(0);
   });
 });
 
@@ -128,5 +135,102 @@ describe("getHistory", () => {
     const err = await rejectionAfter(getHistory(), 10_000);
 
     expect((err as InstanceType<typeof ApiError>).code).toBe(REQUEST_TIMEOUT_CODE);
+  });
+});
+
+// TM11-83: feedback resolves with what the API stored, the first submission on a repeat.
+describe("sendFeedback", () => {
+  const QUERY = "5eee89fc-1c2a-4f3b-9a1e-8b0c7d2e5f10";
+  const stored = {
+    query_id: QUERY,
+    rank: 1,
+    feedback_type: "WISHLISTED",
+    comment: "soon",
+    created_at: "2026-11-30T12:00:00Z",
+    duplicate: false,
+  };
+
+  it("posts the feedback and resolves with what was stored", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(201, stored));
+    vi.stubGlobal("fetch", fetch);
+
+    const result = await sendFeedback({
+      query_id: QUERY,
+      rank: 1,
+      feedback_type: "WISHLISTED",
+      comment: "soon",
+    });
+
+    expect(result).toEqual(stored);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/feedback$/);
+    expect(JSON.parse(init.body as string)).toEqual({
+      query_id: QUERY,
+      rank: 1,
+      feedback_type: "WISHLISTED",
+      comment: "soon",
+    });
+  });
+
+  it("resolves with the first feedback on a repeat, not an error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(200, { ...stored, duplicate: true })));
+
+    const result = await sendFeedback({ query_id: QUERY, rank: 1, feedback_type: "NOT_INTERESTED" });
+
+    expect(result.duplicate).toBe(true);
+    expect(result.feedback_type).toBe("WISHLISTED");
+  });
+
+  it("rejects with the API's code when there's no recommendation there", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response(404, { detail: { error: "recommendation_not_found", message: "x" } }),
+      ),
+    );
+    const err = await sendFeedback({ query_id: QUERY, rank: 5, feedback_type: "WISHLISTED" }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe("recommendation_not_found");
+  });
+});
+
+// TM11-79: a page view is fire-and-forget; it must never break the detail panel.
+describe("recordGameView", () => {
+  const STARDEW = "11111111-1111-4111-8111-111111111111";
+
+  it("posts the source to the game's views endpoint", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(204, null));
+    vi.stubGlobal("fetch", fetch);
+
+    await recordGameView(STARDEW, "history");
+
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(new RegExp(`/api/games/${STARDEW}/views$`));
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ source: "history" });
+  });
+
+  it("sends an empty body when the source isn't known", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(204, null));
+    vi.stubGlobal("fetch", fetch);
+
+    await recordGameView(STARDEW);
+
+    expect(JSON.parse((fetch.mock.calls[0][1] as RequestInit).body as string)).toEqual({});
+  });
+
+  it("never throws: not on an error response, a network failure or a timeout", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(503, {})));
+    await expect(recordGameView(STARDEW)).resolves.toBeUndefined();
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(recordGameView(STARDEW)).resolves.toBeUndefined();
+
+    vi.stubGlobal("fetch", hangingFetch());
+    const done = recordGameView(STARDEW);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(done).resolves.toBeUndefined();
   });
 });

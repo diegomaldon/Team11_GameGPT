@@ -8,6 +8,12 @@ export type RecommendRequest = Schemas["RecommendRequest"];
 export type RecommendResponse = Schemas["RecommendResponse"];
 export type Recommendation = Schemas["Recommendation"];
 export type FeedbackRequest = Schemas["FeedbackRequest"];
+export type FeedbackResponse = Schemas["FeedbackResponse"];
+/** NOT_INTERESTED, ALREADY_PLAYED or WISHLISTED (TM11-83). */
+export type FeedbackType = Schemas["FeedbackType"];
+export type GameViewRequest = Schemas["GameViewRequest"];
+/** Where a detail panel was opened from (TM11-79). */
+export type GameViewSource = NonNullable<GameViewRequest["source"]>;
 export type HistoryResponse = Schemas["HistoryResponse"];
 export type HistoryEntry = Schemas["HistoryEntry"];
 export type HistoryRecommendation = Schemas["HistoryRecommendation"];

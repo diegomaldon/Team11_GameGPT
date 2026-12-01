@@ -283,6 +283,32 @@ request runs the pipeline as if there were no cache.
 
 ---
 
+## Game page views — TM11-79
+
+Each time a player opens a game's detail panel, the web app sends
+`POST /api/games/{game_id}/views` once (not for prefetches or Try again), and
+the API logs one line on `gamegpt.games`:
+
+```json
+{"logger":"gamegpt.games","msg":"game.viewed","game_id":"bf6fddc6-…","viewer_id":"9f1c…",
+ "source":"recommendation","user_id":"9f1c…","request_id":"…"}
+```
+
+`source` is `recommendation`, `library`, `history` or `null`. `viewer_id` is the
+user the detail was read for; it isn't called `user_id` because the request filter
+overwrites that key with the authenticated user. Nothing is stored in the database.
+Most-viewed games:
+
+```bash
+jq -r 'select(.msg == "game.viewed") | .game_id' render-logs.txt | sort | uniq -c | sort -rn | head
+```
+
+If a panel's ownership read fails after its retries, the game still loads with
+`owned_on: []` and `game_detail.ownership_unavailable` is logged as a warning with
+`game_id` and `error_type`.
+
+---
+
 ## LLM token usage — TM11-69
 
 Each call `LLMService` makes to Gemini or Claude logs an `llm.usage` line on

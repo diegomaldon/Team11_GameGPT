@@ -33,7 +33,7 @@ import {
   fixtureStartSync,
   fixtureSyncLibrary,
 } from "./fixtures";
-import { ApiError, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
+import { ApiError, NETWORK_ERROR_CODE, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
 import { getAccessToken } from "../auth/token";
 import { newRequestId, setLastRequestId } from "../observability";
 import type {
@@ -41,8 +41,11 @@ import type {
   CsvPlatform,
   CsvPreviewResponse,
   FeedbackRequest,
+  FeedbackResponse,
   GameDetail,
   GameSearchResponse,
+  GameViewRequest,
+  GameViewSource,
   HistoryResponse,
   LibraryResponse,
   LibrarySyncJob,
@@ -58,7 +61,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const USE_FIXTURES = process.env.NEXT_PUBLIC_USE_FIXTURES === "1";
 
 // Re-exported so existing `import { ApiError } from "./client"` keeps working.
-export { ApiError, REQUEST_TIMEOUT_CODE };
+export { ApiError, NETWORK_ERROR_CODE, REQUEST_TIMEOUT_CODE };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,11 +98,14 @@ async function request<TResponse>(
       },
     });
   } catch (err) {
+    const method = init.method ?? "GET";
     if (timeout?.signal.aborted) {
-      const method = init.method ?? "GET";
       throw new ApiError(`${method} ${path} timed out`, 0, requestId, REQUEST_TIMEOUT_CODE);
     }
-    throw err;
+    // fetch only rejects when no response came back. Tagged, so a caller can tell this
+    // from a bug in handling a response (TM11-79's retry does).
+    throw new ApiError(`${method} ${path} didn't reach the API: ${String(err)}`, 0, requestId,
+      NETWORK_ERROR_CODE);
   } finally {
     if (timer) {
       clearTimeout(timer);
@@ -136,16 +142,20 @@ export async function recommend(query: string): Promise<RecommendResponse> {
   )) as RecommendResponse;
 }
 
-/** POST /api/feedback — persist a thumbs up/down. Returns 204 (no body). */
-export async function sendFeedback(body: FeedbackRequest): Promise<void> {
+/**
+ * POST /api/feedback — store the player's feedback on one recommendation (TM11-83).
+ * Resolves with the feedback as stored. One per recommendation and the first wins: a
+ * repeat stores nothing and resolves with the first one, `duplicate: true` (HTTP 200
+ * instead of 201), so a retry or double click is safe.
+ */
+export async function sendFeedback(body: FeedbackRequest): Promise<FeedbackResponse> {
   if (USE_FIXTURES) {
-    fixtureFeedback(body);
-    return;
+    return fixtureFeedback(body);
   }
-  await request<void>("/api/feedback", {
+  return (await request<FeedbackResponse>("/api/feedback", {
     method: "POST",
     body: JSON.stringify(body),
-  });
+  })) as FeedbackResponse;
 }
 
 /** GET /api/library — the current user's owned games. */
@@ -188,6 +198,25 @@ export async function getGame(gameId: string): Promise<GameDetail> {
     {},
     { timeoutMs: READ_TIMEOUT_MS },
   )) as GameDetail;
+}
+
+/**
+ * POST /api/games/{game_id}/views — log that a detail panel was opened (TM11-79). A
+ * view is a signal, not something the player waits on: this never throws, and a
+ * failure only loses the log line.
+ */
+export async function recordGameView(gameId: string, source?: GameViewSource): Promise<void> {
+  if (USE_FIXTURES) return;
+  const body: GameViewRequest = source ? { source } : {};
+  try {
+    await request<void>(
+      `/api/games/${encodeURIComponent(gameId)}/views`,
+      { method: "POST", body: JSON.stringify(body) },
+      { timeoutMs: READ_TIMEOUT_MS },
+    );
+  } catch {
+    // Deliberately ignored; see above.
+  }
 }
 
 /**

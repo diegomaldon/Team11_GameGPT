@@ -7,15 +7,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, getGame, REQUEST_TIMEOUT_CODE } from "@/lib/api/client";
+import { ApiError, getGame, recordGameView, REQUEST_TIMEOUT_CODE } from "@/lib/api/client";
 import { fixtureGetGame } from "@/lib/api/fixtures";
 import type { DetailTarget } from "@/lib/discover/gameDetail";
 import { GameDetailPanel } from "./GameDetailPanel";
-import { clearGameCache, loadGame } from "@/lib/discover/gameDetailCache";
+import { clearGameCache, loadGame, retryPolicy } from "@/lib/discover/gameDetailCache";
+import { LinkedPlatformsContext } from "@/lib/account/linkedPlatformsContext";
 
 vi.mock("@/lib/api/client", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/api/client")>()),
   getGame: vi.fn(),
+  recordGameView: vi.fn(async () => {}),
 }));
 vi.mock("@/components/discover/GameArt", () => ({ GameArt: () => null }));
 
@@ -51,6 +53,7 @@ function fact(label: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   clearGameCache(); // fetched details persist for the session (TM11-78)
+  retryPolicy.delayMs = 0; // TM11-79's one automatic retry, without a real wait
   vi.mocked(getGame).mockImplementation(async (id) => fixtureGetGame(id));
 });
 afterEach(cleanup);
@@ -143,8 +146,9 @@ describe("AC3: missing fields render as unavailable rather than blank or broken"
     expect(fact("Critic score")).toBe("Unavailable");
     expect(fact("Platforms")).toBe("Unavailable");
     expect(fact("User score")).toBe("92% positive"); // what it has still shows
+    // No platforms or links, but the player owns it on Steam (TM11-80), so that's listed.
     const stores = within(dialog).getByRole("heading", { name: "Where to buy" }).parentElement!;
-    expect(stores.textContent).toContain("Unavailable");
+    expect(stores.textContent).toContain("Owned on Steam");
     expect(within(dialog).queryByRole("link")).toBeNull();
   });
 
@@ -198,10 +202,11 @@ describe("AC3: missing fields render as unavailable rather than blank or broken"
 });
 
 describe("When the details can't be read (TM11-77 detail scenario)", () => {
+  const unavailable = () => new ApiError("GET /api/games/x failed", 503, null, "game_detail_failed");
+
   it("says so with a retry, and the retry loads the game", async () => {
-    vi.mocked(getGame).mockRejectedValueOnce(
-      new ApiError("GET /api/games/x failed", 503, null, "game_detail_failed"),
-    );
+    // Fails the automatic retry too (TM11-79), so the error shows.
+    vi.mocked(getGame).mockRejectedValueOnce(unavailable()).mockRejectedValueOnce(unavailable());
     const user = userEvent.setup();
     open({ gameId: STARDEW, title: "Stardew Valley" });
 
@@ -211,6 +216,15 @@ describe("When the details can't be read (TM11-77 detail scenario)", () => {
 
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
     await screen.findByTestId("game-detail");
+    expect(getGame).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a one-off failure by itself, so the player never sees it (TM11-79)", async () => {
+    vi.mocked(getGame).mockRejectedValueOnce(unavailable());
+    open({ gameId: STARDEW, title: "Stardew Valley" });
+
+    await screen.findByTestId("game-detail");
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(getGame).toHaveBeenCalledTimes(2);
   });
 
@@ -220,6 +234,39 @@ describe("When the details can't be read (TM11-77 detail scenario)", () => {
     );
     open({ gameId: STARDEW, title: "Stardew Valley" });
     expect((await screen.findByRole("alert")).textContent).toContain("Try again");
+  });
+});
+
+describe("TM11-79: opening the panel logs a page view", () => {
+  it("once, with the game id and the surface it came from", async () => {
+    open({ gameId: STARDEW, title: "Stardew Valley", source: "recommendation" });
+    await screen.findByTestId("game-detail");
+
+    expect(recordGameView).toHaveBeenCalledTimes(1);
+    expect(recordGameView).toHaveBeenCalledWith(STARDEW, "recommendation");
+  });
+
+  it("not again on Try again: a retry is the same view", async () => {
+    vi.mocked(getGame)
+      .mockRejectedValueOnce(new ApiError("x", 503))
+      .mockRejectedValueOnce(new ApiError("x", 503));
+    const user = userEvent.setup();
+    open({ gameId: STARDEW, title: "Stardew Valley", source: "library" });
+
+    const alert = await screen.findByRole("alert");
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await screen.findByTestId("game-detail");
+    expect(recordGameView).toHaveBeenCalledTimes(1);
+  });
+
+  it("not for a game with no catalogue id, since there's nothing to log it against", () => {
+    open({ gameId: null, title: "Halo Infinite", source: "library" });
+    expect(recordGameView).not.toHaveBeenCalled();
+  });
+
+  it("not for a prefetch: loading details in the background isn't a view", async () => {
+    await loadGame(RUST);
+    expect(recordGameView).not.toHaveBeenCalled();
   });
 });
 
@@ -270,5 +317,49 @@ describe("TM11-81: purchase links with an unavailable fallback (REQ012)", () => 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(stores().textContent).not.toMatch(/\$|price|checkout|cart/i);
     fetchSpy.mockRestore();
+  });
+});
+
+describe("TM11-80: availability and ownership badges (REQ008)", () => {
+  /** Opens the panel as a player who has linked `linked`. */
+  function openAs(linked: string[], target: DetailTarget) {
+    return render(
+      <LinkedPlatformsContext.Provider value={linked}>
+        <GameDetailPanel target={target} onClose={vi.fn()} />
+      </LinkedPlatformsContext.Provider>,
+    );
+  }
+  const stores = () =>
+    within(screen.getByRole("dialog")).getByRole("heading", { name: "Where to buy" })
+      .parentElement!;
+
+  it("lists every platform that carries the game", async () => {
+    openAs([], { gameId: STARDEW, title: "Stardew Valley" });
+    await screen.findByTestId("game-detail");
+    expect(stores().textContent).toContain("Steam");
+    expect(stores().textContent).toContain("Xbox");
+  });
+
+  it("marks an owned platform owned, with no purchase prompt", async () => {
+    openAs(["steam"], { gameId: RUST, title: "Rust" });
+    await screen.findByTestId("game-detail");
+    expect(stores().textContent).toContain("Owned on Steam");
+    expect(within(stores()).queryByRole("link")).toBeNull();
+  });
+
+  it("offers to buy on a linked platform the player doesn't own it on", async () => {
+    openAs(["steam"], { gameId: STARDEW, title: "Stardew Valley" });
+    const link = await screen.findByRole("link", { name: "Buy on Steam (opens in a new tab)" });
+    expect(link.getAttribute("href")).toBe("https://store.steampowered.com/app/413150");
+  });
+
+  it("only offers a neutral view on a platform the player hasn't linked", async () => {
+    openAs(["xbox"], { gameId: STARDEW, title: "Stardew Valley" });
+    expect(
+      await screen.findByRole("link", { name: "View on Steam (opens in a new tab)" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /buy on/i })).toBeNull();
+    // Xbox is linked but has no stored link, so there's nothing to buy with.
+    expect(stores().textContent).toContain("No Xbox store link yet");
   });
 });

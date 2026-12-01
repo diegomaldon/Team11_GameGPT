@@ -18,8 +18,18 @@
 // TM11-81 (REQ012): "Where to buy" has a row for every platform the game is on. Each
 // stored link opens the store in a new tab, so the panel stays open behind it; a platform
 // with no safe link says so (lib/discover/storeOptions.ts). GameGPT sells nothing.
+//
+// TM11-80 (REQ008): each row also says what the player can do there. Owned there reads
+// "Owned on Steam" with no link; a platform they've linked offers "Buy on"; one they
+// haven't gets a neutral "View on". Linked platforms come from LinkedPlatformsContext.
+//
+// TM11-79: each open logs one page view (POST /api/games/{game_id}/views) with the
+// surface it came from. Prefetches and Try again aren't views, so it's sent here, not
+// from the cache. A transient read failure is retried once by the cache before the
+// error shows.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { recordGameView } from "@/lib/api/client";
 import { loadGame, peekGame } from "@/lib/discover/gameDetailCache";
 import { ApiError } from "@/lib/api/apiError";
 import type { GameDetail } from "@/lib/api/types";
@@ -34,8 +44,9 @@ import {
   userScoreText,
   type DetailTarget,
 } from "@/lib/discover/gameDetail";
-import { noStoreLinkText, storeOptions } from "@/lib/discover/storeOptions";
-import { External } from "@/components/icons";
+import { noStoreLinkText, storeOptions, type StoreOption } from "@/lib/discover/storeOptions";
+import { useLinkedPlatforms } from "@/lib/account/linkedPlatformsContext";
+import { Check, External } from "@/components/icons";
 import { Modal, cx } from "@/components/ui";
 import { DetailSkeleton } from "@/components/Skeletons";
 import { ServiceError } from "@/components/ServiceError";
@@ -74,6 +85,14 @@ function DetailBody({ target }: { target: DetailTarget }) {
   });
   const [attempt, setAttempt] = useState(0);
 
+  // Once per open. The ref survives StrictMode's dev-only second effect run.
+  const viewLogged = useRef(false);
+  useEffect(() => {
+    if (!target.gameId || viewLogged.current) return;
+    viewLogged.current = true;
+    void recordGameView(target.gameId, target.source);
+  }, [target.gameId, target.source]);
+
   useEffect(() => {
     const gameId = target.gameId;
     if (!gameId) return;
@@ -107,7 +126,7 @@ function DetailBody({ target }: { target: DetailTarget }) {
 /** The panel's content. `detail` is null when nothing more is known than the target. */
 function DetailLayout({ target, detail }: { target: DetailTarget; detail: GameDetail | null }) {
   const { genres, tags } = genreTags(detail ?? { genres: [], tags: [] });
-  const stores = storeOptions(detail);
+  const stores = storeOptions(detail, useLinkedPlatforms());
   const owned = detail?.owned_on ?? [];
 
   return (
@@ -194,24 +213,7 @@ function DetailLayout({ target, detail }: { target: DetailTarget; detail: GameDe
           <ul className="mt-1 flex flex-col">
             {stores.map((store) => (
               <li key={store.platform} className="flex min-h-11 items-center">
-                {store.href ? (
-                  <a
-                    href={store.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cx(
-                      "inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold",
-                      "text-[var(--heading)] underline-offset-4 hover:underline",
-                    )}
-                  >
-                    View on {store.label} <External className="h-3.5 w-3.5" />
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                ) : (
-                  <span className="text-sm text-[var(--ink-faint)]">
-                    {noStoreLinkText(store.label)}
-                  </span>
-                )}
+                <StoreRow store={store} />
               </li>
             ))}
           </ul>
@@ -220,6 +222,36 @@ function DetailLayout({ target, detail }: { target: DetailTarget; detail: GameDe
         )}
       </section>
     </div>
+  );
+}
+
+/** One "Where to buy" row: owned, a store link, or the no-link fallback. */
+function StoreRow({ store }: { store: StoreOption }) {
+  if (store.action === "owned") {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
+        <Check className="h-4 w-4" />
+        Owned on {store.label}
+      </span>
+    );
+  }
+  if (store.action === "unavailable" || !store.href) {
+    return <span className="text-sm text-[var(--ink-faint)]">{noStoreLinkText(store.label)}</span>;
+  }
+  return (
+    <a
+      href={store.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cx(
+        "inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold",
+        "text-[var(--heading)] underline-offset-4 hover:underline",
+      )}
+    >
+      {store.action === "buy" ? "Buy" : "View"} on {store.label}{" "}
+      <External className="h-3.5 w-3.5" />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
   );
 }
 

@@ -12,7 +12,7 @@ from enum import Enum
 from typing import Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ─────────────────────────── /api/recommend ───────────────────────────
@@ -140,18 +140,78 @@ class HistoryResponse(BaseModel):
 
 
 class Vote(str, Enum):
+    """The retired thumbs. Still accepted until TM11-82 replaces the buttons."""
+
     up = "up"
     down = "down"
 
 
+class FeedbackType(str, Enum):
+    """What the player said about a recommendation (REQ016). The hosted enum's values."""
+
+    NOT_INTERESTED = "NOT_INTERESTED"
+    ALREADY_PLAYED = "ALREADY_PLAYED"
+    WISHLISTED = "WISHLISTED"
+
+
+FEEDBACK_COMMENT_MAX = 500
+
+
 class FeedbackRequest(BaseModel):
-    """Body for POST /api/feedback. Returns 204, persists a row."""
+    """Body for POST /api/feedback (TM11-83). One feedback per recommendation.
+
+    The recommendation is the one at `rank` in the query `query_id` came back
+    with. Send `feedback_type`; the old `vote` is still read, and a thumbs-down
+    means NOT_INTERESTED.
+    """
 
     query_id: UUID
+    rank: int = Field(..., ge=1, description="The recommendation's rank in that query.")
+    feedback_type: Optional[FeedbackType] = None
+    comment: Optional[str] = Field(
+        None, max_length=FEEDBACK_COMMENT_MAX,
+        description="Optional free text. Blank is treated as none.",
+    )
+    vote: Optional[Vote] = Field(
+        None, description="Deprecated thumbs. 'down' is read as NOT_INTERESTED.",
+    )
+    # Sent by the old client. The stored row takes both from the recommendation.
     game_id: Optional[UUID] = None
-    title: str = Field(..., description="Denormalized so feedback is legible without a join.")
-    rank: Optional[int] = None
-    vote: Vote
+    title: Optional[str] = None
+
+    @field_validator("comment")
+    @classmethod
+    def _blank_is_none(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return value.strip() or None
+
+    @model_validator(mode="after")
+    def _one_rating(self) -> "FeedbackRequest":
+        if self.feedback_type is None and self.vote is None:
+            raise ValueError("feedback_type is required")
+        if self.feedback_type is not None and self.vote is not None:
+            raise ValueError("send feedback_type or vote, not both")
+        if self.vote is Vote.down:
+            self.feedback_type = FeedbackType.NOT_INTERESTED
+        return self
+
+
+class FeedbackResponse(BaseModel):
+    """Body returned from POST /api/feedback: the feedback as stored.
+
+    201 when this request stored it, 200 with `duplicate: true` when the
+    recommendation already had feedback. The first submission always wins.
+    """
+
+    query_id: UUID
+    rank: int
+    feedback_type: Optional[FeedbackType] = Field(
+        None, description="Null only for an old thumbs-up kept on the local schema.",
+    )
+    comment: Optional[str] = None
+    created_at: datetime
+    duplicate: bool = Field(..., description="True when this was a repeat submission.")
 
 
 # ─────────────────────── /api/library + /sync ───────────────────────

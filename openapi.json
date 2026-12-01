@@ -131,18 +131,34 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
+          "201": {
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FeedbackResponse"
                 }
               }
             }
+          },
+          "200": {
+            "description": "The recommendation already had feedback; nothing was stored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No recommendation at that rank in one of the user's queries."
+          },
+          "422": {
+            "description": "A thumbs-up on the hosted schema, or an invalid body."
+          },
+          "503": {
+            "description": "The database write failed."
           }
         }
       }
@@ -699,6 +715,60 @@
           }
         }
       }
+    },
+    "/api/games/{game_id}/views": {
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Record Game View",
+        "description": "Log that the user opened a game's detail panel. Never fails the panel.\n\n`viewer_id` is the user the detail was read for. The log filter also stamps\nthe request's authenticated `user_id` on the line.",
+        "operationId": "record_game_view_api_games__game_id__views_post",
+        "parameters": [
+          {
+            "name": "game_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Game Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GameViewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -989,6 +1059,46 @@
             "format": "uuid",
             "title": "Query Id"
           },
+          "rank": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Rank",
+            "description": "The recommendation's rank in that query."
+          },
+          "feedback_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment",
+            "description": "Optional free text. Blank is treated as none."
+          },
+          "vote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deprecated thumbs. 'down' is read as NOT_INTERESTED."
+          },
           "game_id": {
             "anyOf": [
               {
@@ -1002,33 +1112,88 @@
             "title": "Game Id"
           },
           "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Denormalized so feedback is legible without a join."
-          },
-          "rank": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Rank"
-          },
-          "vote": {
-            "$ref": "#/components/schemas/Vote"
+            "title": "Title"
           }
         },
         "type": "object",
         "required": [
           "query_id",
-          "title",
-          "vote"
+          "rank"
         ],
         "title": "FeedbackRequest",
-        "description": "Body for POST /api/feedback. Returns 204, persists a row."
+        "description": "Body for POST /api/feedback (TM11-83). One feedback per recommendation.\n\nThe recommendation is the one at `rank` in the query `query_id` came back\nwith. Send `feedback_type`; the old `vote` is still read, and a thumbs-down\nmeans NOT_INTERESTED."
+      },
+      "FeedbackResponse": {
+        "properties": {
+          "query_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Query Id"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "feedback_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null only for an old thumbs-up kept on the local schema."
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate",
+            "description": "True when this was a repeat submission."
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_id",
+          "rank",
+          "created_at",
+          "duplicate"
+        ],
+        "title": "FeedbackResponse",
+        "description": "Body returned from POST /api/feedback: the feedback as stored.\n\n201 when this request stored it, 200 with `duplicate: true` when the\nrecommendation already had feedback. The first submission always wins."
+      },
+      "FeedbackType": {
+        "type": "string",
+        "enum": [
+          "NOT_INTERESTED",
+          "ALREADY_PLAYED",
+          "WISHLISTED"
+        ],
+        "title": "FeedbackType",
+        "description": "What the player said about a recommendation (REQ016). The hosted enum's values."
       },
       "GameDetail": {
         "properties": {
@@ -1222,6 +1387,30 @@
         ],
         "title": "GameSearchResult",
         "description": "One autocomplete suggestion: a row from the games catalogue."
+      },
+      "GameViewRequest": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recommendation",
+                  "library",
+                  "history"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the panel was opened from, for later tuning."
+          }
+        },
+        "type": "object",
+        "title": "GameViewRequest",
+        "description": "Body of POST /api/games/{game_id}/views (TM11-79)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2180,7 +2369,8 @@
           "up",
           "down"
         ],
-        "title": "Vote"
+        "title": "Vote",
+        "description": "The retired thumbs. Still accepted until TM11-82 replaces the buttons."
       },
       "XboxImportRequest": {
         "properties": {

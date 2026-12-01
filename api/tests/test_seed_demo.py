@@ -187,7 +187,9 @@ def test_a_full_seed_writes_every_part_of_the_account(fake_db):
     assert len(cur.ran("insert into queries")) == len(seed_demo.DEMO_QUERIES)
     assert len(cur.ran("insert into recommendations")) == len(seed_demo.DEMO_QUERIES)
     assert cur.ran("insert into recommendation_feedback")
-    assert not cur.ran("delete from")
+    # No reset. Migration files can delete inside themselves (TM11-83 drops repeat
+    # feedback), so only top-level statements count, as in the reset test below.
+    assert not [s for s, _ in cur.statements if s.startswith("delete from")]
 
 
 def test_every_write_is_an_upsert_so_a_rerun_adds_nothing(fake_db):
