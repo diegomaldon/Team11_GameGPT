@@ -9,9 +9,19 @@
 // Staleness: catalogue fields barely change, but `owned_on` does when the library does.
 // The library page clears the cache whenever it reads the library, and an entry expires
 // after CACHE_TTL_MS anyway. A failed read is never kept, so Try again really retries.
+//
+// Rainy day (TM11-79, REQ009): a transient failure (a 5xx, or the request never
+// reaching the API) is retried once after retryPolicy.delayMs before the panel shows its
+// error, since the API's own database retries can still lose a blip. A 404 or other
+// 4xx won't change on a retry, and a timeout has already waited READ_TIMEOUT_MS, so
+// those go straight to the panel.
 
+import { ApiError, NETWORK_ERROR_CODE } from "@/lib/api/apiError";
 import { getGame } from "@/lib/api/client";
 import type { GameDetail } from "@/lib/api/types";
+
+/** Mutable so the panel and page tests needn't wait a real second. */
+export const retryPolicy = { delayMs: 1000 };
 
 export const CACHE_TTL_MS = 10 * 60 * 1000;
 /** Enough for a long session of searches; the oldest entry goes first. */
@@ -30,12 +40,28 @@ function fresh(gameId: string, now: number): Entry | undefined {
   return entry;
 }
 
+/** Worth one more try: a server error, or a request that never reached the API. */
+export function isTransient(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false; // e.g. a bug handling the response
+  return err.status >= 500 || err.code === NETWORK_ERROR_CODE;
+}
+
+async function getGameWithRetry(gameId: string): Promise<GameDetail> {
+  try {
+    return await getGame(gameId);
+  } catch (err) {
+    if (!isTransient(err)) throw err;
+    await new Promise((r) => setTimeout(r, retryPolicy.delayMs));
+    return getGame(gameId);
+  }
+}
+
 /** The game's details, from the cache when they're there and still fresh. */
 export function loadGame(gameId: string, now = Date.now()): Promise<GameDetail> {
   const cached = fresh(gameId, now);
   if (cached) return cached.promise;
 
-  const entry: Entry = { at: now, promise: getGame(gameId) };
+  const entry: Entry = { at: now, promise: getGameWithRetry(gameId) };
   entry.promise.then(
     (value) => {
       entry.value = value;

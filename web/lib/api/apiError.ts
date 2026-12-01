@@ -5,6 +5,8 @@
 
 /** `ApiError.code` when the client gave up waiting (TM11-77). The server never sends it. */
 export const REQUEST_TIMEOUT_CODE = "request_timeout";
+/** `ApiError.code` when the request never reached the API (offline, DNS, CORS). Client-only. */
+export const NETWORK_ERROR_CODE = "network_error";
 
 export class ApiError extends Error {
   constructor(

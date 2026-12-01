@@ -12,6 +12,7 @@ import {
   getGame,
   getHistory,
   recommend,
+  recordGameView,
   REQUEST_TIMEOUT_CODE,
   sendFeedback,
 } from "@/lib/api/client";
@@ -33,6 +34,7 @@ vi.mock("@/lib/api/client", async (importActual) => ({
   sendFeedback: vi.fn(),
   getHistory: vi.fn(),
   getGame: vi.fn(),
+  recordGameView: vi.fn(async () => {}),
 }));
 // The featured strips and cover art aren't under test and pull in next/image.
 vi.mock("@/components/discover/Spotlight", () => ({ Spotlight: () => null }));
@@ -515,6 +517,7 @@ describe("TM11-78 AC2: the detail panel opens from a card and from history", () 
 
     const dialog = screen.getByRole("dialog", { name: first.title });
     expect(getGame).toHaveBeenCalledWith(first.game_id);
+    expect(recordGameView).toHaveBeenCalledWith(first.game_id, "recommendation"); // TM11-79
     expect(await within(dialog).findByText(/inherited your grandfather's old farm plot/)).toBeTruthy();
     expect(within(dialog).getByText("89 / 100")).toBeTruthy(); // critic score, not on the card
   });
@@ -531,6 +534,7 @@ describe("TM11-78 AC2: the detail panel opens from a card and from history", () 
 
     const dialog = screen.getByRole("dialog", { name: "Dorfromantik" });
     expect(getGame).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222");
+    expect(recordGameView).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222", "history");
     expect(await within(dialog).findByText(/ever-growing village landscape/)).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(document.activeElement).toBe(opener);

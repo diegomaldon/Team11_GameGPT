@@ -47,6 +47,8 @@ _RETRY = dict(
     retry=retry_if_exception_type((psycopg.OperationalError, psycopg.InterfaceError)),
     reraise=True,
 )
+# The same policy for reads outside this module (TM11-79's ownership read).
+TRANSIENT_RETRY = _RETRY
 
 
 def _as_uuid(value: Any) -> UUID | None:

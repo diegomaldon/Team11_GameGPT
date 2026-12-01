@@ -282,12 +282,44 @@ Every pick on Discover takes feedback for REQ016, through
   the description, and store links.
 - **Store links** come only from the API's `purchase_links`. The contract says never
   to build one client-side, so a game without them says so.
+- **Where to buy (TM11-81, REQ012):** one row for every platform the game is on or has
+  a link for, in badge order (`storeOptions()` in `lib/discover/storeOptions.ts`). A
+  stored link reads **View on Steam** and opens the store in a new tab
+  (`rel="noopener noreferrer"`, "opens in a new tab" for screen readers), so the panel
+  stays open behind it. A platform with no link shows the fallback **No Xbox store link
+  yet** (`noStoreLinkText()`). A game with no platforms and no links reads
+  **Unavailable**. GameGPT sells nothing: no price, cart or request of its own.
+- **Ownership and linked platforms (TM11-80, REQ008):** each row also says what the
+  player can do there, following the CIS453 Access Purchase Links flow. A platform in
+  `owned_on` reads **Owned on Steam** with no link (no purchase prompt), and is listed
+  even if the game's platforms leave it out. A platform the player has linked offers
+  **Buy on Steam**. One they haven't gets a neutral **View on Steam**. With no stored
+  link, the fallback shows whether or not it's linked.
+- **Where linked platforms come from:** `components/account/LinkedPlatformsProvider.tsx`
+  in the signed-in layout reads `platform_accounts` once (`useLinkedAccounts`) and shares
+  the connected platforms through `lib/account/linkedPlatformsContext.ts`. It reads them
+  again after each page change, so a platform linked in Settings shows up without a
+  reload. While loading, after a failed read, or with no provider (tests), nothing counts
+  as linked, which only makes rows more neutral.
+- **Link safety:** before a link goes into an `href`, `safeStoreUrl()` checks it again
+  as defence in depth: https, the store's own host (the same allowlist as
+  `check_link` in `scripts/purchase_links.py`), no credentials, no port, and a Steam
+  link must be an `/app/<id>` page. A link that fails is treated as no link. A platform
+  with no known store gets no row, so there's never a "No Other store link yet".
 - **Missing data:** every missing field reads **Unavailable**, faded. A game with no
   catalogue id (an unmatched import) or one the API answers 404 for shows the same
   layout with every field unavailable and a note that it isn't in the catalogue yet.
   It isn't treated as an error.
 - **Loading and errors:** TM11-76's `DetailSkeleton` while the fetch runs. A failed or
   timed-out read shows TM11-77's "Couldn't load this game's details" with Try again.
+  A transient failure (a 5xx, or a request that never reached the API) is first
+  retried once by itself after a second (TM11-79), so a blip never reaches the player.
+  A 404, another 4xx or a timeout isn't retried.
+- **Page views (TM11-79):** each open sends `recordGameView()`, i.e.
+  `POST /api/games/{game_id}/views`, once, with the `DetailTarget`'s `source`
+  (`recommendation`, `library` or `history`). Prefetches and Try again aren't views. It
+  is fire-and-forget and never throws, so a failed log can't affect the panel. A game
+  with no catalogue id isn't logged.
 - **Cache and prefetch:** fetched details stay in memory for the session
   (`lib/discover/gameDetailCache.ts`, 10-minute expiry, 100 games). A game opened again
   shows at once with no skeleton, and Discover prefetches every pick's details as soon as
@@ -296,10 +328,9 @@ Every pick on Discover takes feedback for REQ016, through
   failed read is never cached, so Try again really retries.
 - **Keyboard:** Esc closes it. The Discover search's `/` shortcut does nothing while a
   dialog is open, so it can't start a search behind the panel.
-- **Not here:** page-view logging is TM11-79, ownership and availability badges are
-  TM11-80, and the full history page is TM11-84.
-- Tests: `GameDetailPanel.test.tsx` and `gameDetail.test.ts`, grouped by acceptance
-  criterion, plus the TM11-78 blocks in `app/(app)/page.test.tsx` and
+- **Not here:** the full history page is TM11-84.
+- Tests: `GameDetailPanel.test.tsx`, `gameDetail.test.ts` and `gameDetailCache.test.ts`,
+  grouped by acceptance criterion, plus the TM11-78 blocks in `app/(app)/page.test.tsx` and
   `app/(app)/library/page.test.tsx` for each surface. API: `api/tests/test_game_detail.py`.
 
 ---
