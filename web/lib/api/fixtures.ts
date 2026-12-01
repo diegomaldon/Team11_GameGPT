@@ -11,6 +11,7 @@ import type {
   CsvPreviewResponse,
   CsvRowResult,
   FeedbackRequest,
+  FeedbackResponse,
   GameDetail,
   GameSearchResponse,
   HistoryResponse,
@@ -201,9 +202,30 @@ export function fixtureGetHistory(limit = 20): HistoryResponse {
   return { items: [entry].slice(0, limit) };
 }
 
-export function fixtureFeedback(body: FeedbackRequest): void {
-  // Best-effort: just log it so the vote is observable during standalone dev.
-  console.info("[fixtures] feedback recorded", body);
+// Feedback stored this session, keyed `${query_id}:${rank}`, so fixture mode keeps the
+// API's rule: one per recommendation, and the first wins (TM11-83).
+const fixtureFeedbackStore = new Map<string, FeedbackResponse>();
+
+export function fixtureFeedback(body: FeedbackRequest): FeedbackResponse {
+  const key = `${body.query_id}:${body.rank}`;
+  const first = fixtureFeedbackStore.get(key);
+  if (first) return { ...first, duplicate: true };
+  const stored: FeedbackResponse = {
+    query_id: body.query_id,
+    rank: body.rank,
+    feedback_type: body.feedback_type ?? (body.vote === "down" ? "NOT_INTERESTED" : null),
+    comment: body.comment?.trim() || null,
+    created_at: new Date().toISOString(),
+    duplicate: false,
+  };
+  fixtureFeedbackStore.set(key, stored);
+  console.info("[fixtures] feedback recorded", stored);
+  return stored;
+}
+
+/** Forget fixture feedback (tests). */
+export function clearFixtureFeedback(): void {
+  fixtureFeedbackStore.clear();
 }
 
 export function fixtureSyncLibrary(steamId: string): LibrarySyncResponse {

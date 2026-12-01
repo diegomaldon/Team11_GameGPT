@@ -84,10 +84,12 @@ The cause is reported to the error sink and never sent to the client.
 | 403 | `steam_profile_private` | `/api/library/sync` | the Steam profile or its game details aren't public |
 | 404 | `job_not_found` | `/api/library/sync/jobs/{job_id}` | unknown id, or another user's job |
 | 404 | `game_not_found` | `/api/library/manual` | `game_id` isn't in the catalogue |
+| 404 | `recommendation_not_found` | `/api/feedback` | no recommendation at that rank in one of the user's queries |
 | 409 | `already_owned` | `/api/library/manual` | already in the library on this platform |
 | 409 | `sync_running` | `/api/library/platforms/{platform}` | a Steam import is still running; wait, then disconnect |
 | 413 | `request_too_large` | any | body over 4 MB |
 | 422 | `steam_invalid_id` | `/api/library/sync` | not a steamID64 Steam recognises |
+| 422 | `thumbs_up_unsupported` | `/api/feedback` | a deprecated thumbs-up on the hosted schema, which stores only feedback types |
 | 422 | `file_too_large`, `too_many_rows`, `empty_file`, `no_rows`, `not_text`, `missing_title_column`, `duplicate_column`, `malformed_csv`, `review_mismatch` | `/api/library/csv/*` | see [CSV errors](#post-apilibrarycsvcommit) |
 | 500 | `internal_error` | any | an unexpected failure (shape 4) |
 | 502 | `recommendation_failed` | `/api/recommend` | the pipeline or LLM failed |
@@ -370,20 +372,59 @@ curl -s -X POST http://localhost:8000/api/search \
 
 ## `POST /api/feedback`
 
-Persist a thumbs up/down. Stored only — does not affect ranking in the skeleton.
+Store the player's feedback on one recommendation (TM11-83, REQ016): a
+`feedback_type`, an optional comment, and the database's `created_at`. Stored
+only; it doesn't affect ranking yet.
+
+**One feedback per recommendation, and the first submission wins.** The
+database enforces it with a unique key: `(recommendation_id, user_id)` on hosted
+Supabase, `(query_id, rank)` on the local schema. A repeat (a double click, or a
+retry after a lost response) stores nothing and answers with the feedback
+already stored, so a client can always show what's stored without a second
+request.
 
 **Request**
 ```json
 {
   "query_id": "5eee89fc-1c2a-4f3b-9a1e-8b0c7d2e5f10",
-  "game_id": "ad9134d9-a3ae-4417-a1c2-381ef709f7ff",
-  "title": "My Time at Portia",
   "rank": 1,
-  "vote": "down"
+  "feedback_type": "ALREADY_PLAYED",
+  "comment": "Finished it last spring"
 }
 ```
 | Field | Type | Notes |
 |-------|------|-------|
+| `query_id` | uuid | required: the `query_id` the recommend response carried |
+| `rank` | int ≥ 1 | required: which recommendation in that query |
+| `feedback_type` | `"NOT_INTERESTED"` \| `"ALREADY_PLAYED"` \| `"WISHLISTED"` | required, unless the deprecated `vote` is sent |
+| `comment` | string \| null | optional, at most 500 characters. Trimmed; blank is none |
+| `vote` | `"up"` \| `"down"` \| null | **deprecated**, until TM11-82 replaces the thumbs. `down` is stored as `NOT_INTERESTED`. `up` has no type: kept as a vote on the local schema, `422 thumbs_up_unsupported` on hosted. Send `feedback_type` or `vote`, not both |
+| `game_id`, `title` | | still accepted from the old client and ignored: the stored row takes them from the recommendation |
+
+**201** stored by this request. **200** the recommendation already had
+feedback: nothing was stored, and the body is the first feedback with
+`duplicate: true`.
+```json
+{
+  "query_id": "5eee89fc-1c2a-4f3b-9a1e-8b0c7d2e5f10",
+  "rank": 1,
+  "feedback_type": "ALREADY_PLAYED",
+  "comment": "Finished it last spring",
+  "created_at": "2026-11-30T20:58:12.271491Z",
+  "duplicate": false
+}
+```
+`feedback_type` is null only for an old thumbs-up kept on the local schema.
+
+**Errors**
+| Status | `error` | When |
+|--------|---------|------|
+| 404 | `recommendation_not_found` | no recommendation at that `rank` in one of the user's queries (unknown or another user's query, or its history wasn't saved) |
+| 422 | `thumbs_up_unsupported` | `vote: "up"` on the hosted schema |
+| 422 | | no rating, both `feedback_type` and `vote`, an unknown type, `rank` below 1, or a comment over 500 characters (shape 2 in [Errors](#errors)) |
+| 503 | `db_unavailable` | the write failed; the cause is only logged |
+
+-------|------|-------|
 | `query_id` | uuid | required |
 | `game_id` | uuid \| null | optional |
 | `title` | string | required (denormalized) |

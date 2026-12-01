@@ -26,6 +26,7 @@ from api.db import connection
 from api.db.schema import catalogue_shape
 from api.models import (
     FeedbackRequest,
+    FeedbackResponse,
     GameDetail,
     HistoryEntry,
     HistoryRecommendation,
@@ -152,23 +153,80 @@ async def list_query_history(user_id: UUID, *, limit: int) -> list[HistoryEntry]
 # ─────────────────────────── feedback flow ───────────────────────────
 
 
+class ThumbsUpUnsupported(ValueError):
+    """A thumbs-up has no feedback_type, and the hosted schema stores only types."""
+
+
+# TM11-83. One feedback per recommendation, enforced by each shape's unique key:
+# (recommendation_id, user_id) hosted, (query_id, rank) local. The insert finds
+# the recommendation through a query the user owns, so another user's query_id
+# finds nothing. On a repeat it does nothing and the stored row is read back
+# instead: the first submission wins.
+_INSERT_FEEDBACK_SQL = {
+    "hosted": "insert into public.recommendation_feedback "
+              "(recommendation_id, user_id, feedback_type, comment) "
+              "select r.recommendation_id, q.user_id, %(type)s::public.feedback_type, "
+              "%(comment)s "
+              "from public.recommendations r "
+              "join public.queries q on q.query_id = r.query_id "
+              "where r.query_id = %(query_id)s and r.rank = %(rank)s and q.user_id = %(user_id)s "
+              "on conflict (recommendation_id, user_id) do nothing "
+              "returning feedback_type::text, comment, created_at",
+    "legacy": "insert into recommendation_feedback "
+              "(query_id, game_id, title, rank, vote, feedback_type, comment) "
+              "select r.query_id, r.game_id, r.title, r.rank, %(vote)s, %(type)s, %(comment)s "
+              "from recommendations r join queries q on q.id = r.query_id "
+              "where r.query_id = %(query_id)s and r.rank = %(rank)s and q.user_id = %(user_id)s "
+              "on conflict (query_id, rank) do nothing "
+              "returning feedback_type, comment, created_at",
+}
+_STORED_FEEDBACK_SQL = {
+    "hosted": "select f.feedback_type::text, f.comment, f.created_at "
+              "from public.recommendation_feedback f "
+              "join public.recommendations r on r.recommendation_id = f.recommendation_id "
+              "where r.query_id = %(query_id)s and r.rank = %(rank)s "
+              "and f.user_id = %(user_id)s",
+    "legacy": "select f.feedback_type, f.comment, f.created_at "
+              "from recommendation_feedback f join queries q on q.id = f.query_id "
+              "where f.query_id = %(query_id)s and f.rank = %(rank)s "
+              "and q.user_id = %(user_id)s",
+}
+
+
 @retry(**_RETRY)
-async def insert_feedback(req: FeedbackRequest) -> None:
-    """Persist one thumbs up/down. Does not affect ranking in the skeleton."""
+async def insert_feedback(user_id: UUID, req: FeedbackRequest) -> FeedbackResponse | None:
+    """Store one feedback for a recommendation, or read back the one already there.
+
+    Returns None when the user has no recommendation at that query and rank.
+    Raises ThumbsUpUnsupported for a thumbs-up on the hosted schema.
+    """
+    shape = await catalogue_shape()
+    if shape == "hosted" and req.feedback_type is None:
+        raise ThumbsUpUnsupported("a thumbs-up has no feedback_type")
+    params = {
+        "query_id": str(req.query_id),
+        "rank": req.rank,
+        "user_id": str(user_id),
+        "type": req.feedback_type.value if req.feedback_type else None,
+        "vote": req.vote.value if req.vote else None,
+        "comment": req.comment,
+    }
     async with connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(
-                "insert into recommendation_feedback "
-                "(query_id, game_id, title, rank, vote) values (%s, %s, %s, %s, %s)",
-                (
-                    str(req.query_id),
-                    str(req.game_id) if req.game_id else None,
-                    req.title,
-                    req.rank,
-                    req.vote.value,
-                ),
-            )
+            await cur.execute(_INSERT_FEEDBACK_SQL[shape], params)
+            row = await cur.fetchone()
+            duplicate = row is None
+            if duplicate:
+                await cur.execute(_STORED_FEEDBACK_SQL[shape], params)
+                row = await cur.fetchone()
         await conn.commit()
+    if row is None:
+        return None
+    feedback_type, comment, created_at = row
+    return FeedbackResponse(
+        query_id=req.query_id, rank=req.rank, feedback_type=feedback_type,
+        comment=comment, created_at=created_at, duplicate=duplicate,
+    )
 
 
 # ─────────────────────────── library flow ───────────────────────────

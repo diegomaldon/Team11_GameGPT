@@ -13,6 +13,7 @@ const {
   recommend,
   recordGameView,
   REQUEST_TIMEOUT_CODE,
+  sendFeedback,
   startLibrarySync,
 } = await import("./client");
 
@@ -134,6 +135,64 @@ describe("getHistory", () => {
     const err = await rejectionAfter(getHistory(), 10_000);
 
     expect((err as InstanceType<typeof ApiError>).code).toBe(REQUEST_TIMEOUT_CODE);
+  });
+});
+
+// TM11-83: feedback resolves with what the API stored, the first submission on a repeat.
+describe("sendFeedback", () => {
+  const QUERY = "5eee89fc-1c2a-4f3b-9a1e-8b0c7d2e5f10";
+  const stored = {
+    query_id: QUERY,
+    rank: 1,
+    feedback_type: "WISHLISTED",
+    comment: "soon",
+    created_at: "2026-11-30T12:00:00Z",
+    duplicate: false,
+  };
+
+  it("posts the feedback and resolves with what was stored", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(201, stored));
+    vi.stubGlobal("fetch", fetch);
+
+    const result = await sendFeedback({
+      query_id: QUERY,
+      rank: 1,
+      feedback_type: "WISHLISTED",
+      comment: "soon",
+    });
+
+    expect(result).toEqual(stored);
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(/\/api\/feedback$/);
+    expect(JSON.parse(init.body as string)).toEqual({
+      query_id: QUERY,
+      rank: 1,
+      feedback_type: "WISHLISTED",
+      comment: "soon",
+    });
+  });
+
+  it("resolves with the first feedback on a repeat, not an error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(200, { ...stored, duplicate: true })));
+
+    const result = await sendFeedback({ query_id: QUERY, rank: 1, feedback_type: "NOT_INTERESTED" });
+
+    expect(result.duplicate).toBe(true);
+    expect(result.feedback_type).toBe("WISHLISTED");
+  });
+
+  it("rejects with the API's code when there's no recommendation there", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        response(404, { detail: { error: "recommendation_not_found", message: "x" } }),
+      ),
+    );
+    const err = await sendFeedback({ query_id: QUERY, rank: 5, feedback_type: "WISHLISTED" }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe("recommendation_not_found");
   });
 });
 

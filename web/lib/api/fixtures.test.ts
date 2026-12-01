@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 
 import { ApiError } from "./apiError";
 import {
+  clearFixtureFeedback,
   fixtureAddManualGame,
+  fixtureFeedback,
   fixtureGetLibrary,
   fixtureGetSyncJob,
   fixtureRecommend,
@@ -57,5 +59,27 @@ describe("fixture stubs follow the API contract", () => {
     while (job.state !== "succeeded") job = fixtureGetSyncJob(job_id);
 
     expect(job.processed).toBe(job.total);
+  });
+});
+
+describe("fixture feedback (TM11-83)", () => {
+  const QUERY = "5eee89fc-1c2a-4f3b-9a1e-8b0c7d2e5f10";
+
+  it("keeps the first feedback per recommendation, like POST /api/feedback", () => {
+    clearFixtureFeedback();
+    const first = fixtureFeedback({
+      query_id: QUERY,
+      rank: 1,
+      feedback_type: "WISHLISTED",
+      comment: "  soon ",
+    });
+    const again = fixtureFeedback({ query_id: QUERY, rank: 1, feedback_type: "NOT_INTERESTED" });
+
+    expect(first).toMatchObject({ feedback_type: "WISHLISTED", comment: "soon", duplicate: false });
+    expect(again).toEqual({ ...first, duplicate: true });
+    expect(fixtureFeedback({ query_id: QUERY, rank: 2, vote: "down" })).toMatchObject({
+      feedback_type: "NOT_INTERESTED",
+      duplicate: false,
+    });
   });
 });

@@ -41,6 +41,7 @@ import type {
   CsvPlatform,
   CsvPreviewResponse,
   FeedbackRequest,
+  FeedbackResponse,
   GameDetail,
   GameSearchResponse,
   GameViewRequest,
@@ -141,16 +142,20 @@ export async function recommend(query: string): Promise<RecommendResponse> {
   )) as RecommendResponse;
 }
 
-/** POST /api/feedback — persist a thumbs up/down. Returns 204 (no body). */
-export async function sendFeedback(body: FeedbackRequest): Promise<void> {
+/**
+ * POST /api/feedback — store the player's feedback on one recommendation (TM11-83).
+ * Resolves with the feedback as stored. One per recommendation and the first wins: a
+ * repeat stores nothing and resolves with the first one, `duplicate: true` (HTTP 200
+ * instead of 201), so a retry or double click is safe.
+ */
+export async function sendFeedback(body: FeedbackRequest): Promise<FeedbackResponse> {
   if (USE_FIXTURES) {
-    fixtureFeedback(body);
-    return;
+    return fixtureFeedback(body);
   }
-  await request<void>("/api/feedback", {
+  return (await request<FeedbackResponse>("/api/feedback", {
     method: "POST",
     body: JSON.stringify(body),
-  });
+  })) as FeedbackResponse;
 }
 
 /** GET /api/library — the current user's owned games. */

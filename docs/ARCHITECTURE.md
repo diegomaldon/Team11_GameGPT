@@ -74,8 +74,9 @@ web/app/(app)/page.tsx  (user submits a query)
                       └─ repositories.save_query_history(...)      → queries + recommendations rows, one transaction
             ← RecommendResponse { query_id, query, recommendations[], notice }   (query_id made by the API)
   └─ three cards render (rank, title, reason, score, Steam link); user clicks 👍/👎
-       └─ web/lib/api/client.ts  sendFeedback({query_id, game_id, title, rank, vote})
-            └─ POST /api/feedback → repositories.insert_feedback() → 204
+       └─ web/lib/api/client.ts  sendFeedback({query_id, rank, feedback_type, comment})
+            └─ POST /api/feedback → repositories.insert_feedback()
+                 → 201 stored, or 200 + the first feedback on a repeat (TM11-83)
 ```
 
 ### Semantic search (TM11-42)
@@ -119,7 +120,7 @@ Postgres schema (`supabase/migrations/0001_init.sql`, dims updated by `0002`):
 | `owned_games` | Cross-platform library (dedup source) | `user_id`, `game_id`, `platform`, `steam_appid`, `title` |
 | `queries` | One row per recommend call | `user_id`, `text` |
 | `recommendations` | Ranked results per query | `query_id`, `game_id`, `rank`, `title`, `reason` |
-| `recommendation_feedback` | Thumbs up/down (persisted only) | `query_id`, `game_id`, `title`, `rank`, `vote` |
+| `recommendation_feedback` | One feedback per result, unique on (`query_id`, `rank`) (TM11-83; persisted only) | `query_id`, `game_id`, `title`, `rank`, `feedback_type`, `comment`, `created_at`, `vote` (deprecated thumbs) |
 
 `games.embedding` is a **384-dim** `vector` (Hugging Face `all-MiniLM-L6-v2`),
 indexed with an IVFFlat cosine index. Migration `0002_embedding_dim_384.sql`
