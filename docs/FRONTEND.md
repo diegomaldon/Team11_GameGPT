@@ -13,6 +13,7 @@ surfaces, one cream accent, serif headings — no gradients.
 - [Loading states (TM11-76)](#loading-states-tm11-76)
 - [No-results and error states (TM11-77)](#no-results-and-error-states-tm11-77)
 - [Result cards (TM11-75)](#result-cards-tm11-75)
+- [Feedback actions (TM11-82)](#feedback-actions-tm11-82)
 - [Game detail panel (TM11-78)](#game-detail-panel-tm11-78)
 - [Structure](#structure)
 - [API client & types](#api-client--types)
@@ -29,7 +30,7 @@ surfaces, one cream accent, serif headings — no gradients.
 |-------|------|---------|
 | `/signin` | `app/signin/page.tsx` | Sign-in (Google, email and password) on the cover-wall split layout |
 | `/register` | `app/register/page.tsx` | Email registration, same split layout |
-| `/` | `app/(app)/page.tsx` | **Discover** — featured spotlight, popular strip, "Describe a vibe" with grouped prompts, ranked picks with cover art, 👍/👎 |
+| `/` | `app/(app)/page.tsx` | **Discover** — featured spotlight, popular strip, "Describe a vibe" with grouped prompts, ranked picks with cover art and feedback actions (TM11-82) |
 | `/library` | `app/(app)/library/page.tsx` | Owned games as a cover grid, title search, sort, platform filters, manual **Add game**, CSV import, Refresh |
 | `/settings` | `app/(app)/settings/page.tsx` | Profile, linked accounts (`components/account/LinkedAccountsCard.tsx`), preferences, danger zone |
 
@@ -216,11 +217,11 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
 
 - **What a card shows:** rank, cover art, title, the stores it's on (`platforms` from
   `POST /api/recommend`, labelled in the library's badge order), the review score and
-  the explanation, plus the Steam link and thumbs up/down.
+  the explanation, plus the Steam link and the [feedback actions](#feedback-actions-tm11-82).
 - **Order:** `rankedCards()` in `lib/discover/recommendations.ts` sorts by the
   pipeline's `rank`, not array order, and shows at most 5.
 - **Detail panel:** the title is a button that opens `GameDetailPanel`, and so does a
-  click anywhere else on the card except the Steam link and the votes (TM11-78; a big
+  click anywhere else on the card except the Steam link and the feedback (TM11-78; a big
   target on phones). Keyboard and screen-reader users still get the one title button.
   Esc or Close shuts it and focus goes back to the title. See [Game detail panel
   (TM11-78)](#game-detail-panel-tm11-78) for what the panel shows.
@@ -231,6 +232,37 @@ Each pick on Discover is a `components/discover/RecommendationCard.tsx` (REQ015)
   `ResultsSkeleton` is drawn to. Change both together.
 - Tests: `RecommendationCard.test.tsx`, `recommendations.test.ts` and the TM11-75
   block in `app/(app)/page.test.tsx`, grouped by acceptance criterion.
+
+---
+
+## Feedback actions (TM11-82)
+
+Every pick on Discover takes feedback for REQ016, through
+`components/discover/FeedbackPrompt.tsx`. Labels, wording and error rules are in
+`lib/discover/feedback.ts`.
+
+- **Actions:** **Not interested**, **Already played** and **Add to wishlist**, sent as
+  `feedback_type` `NOT_INTERESTED`, `ALREADY_PLAYED` and `WISHLISTED` to
+  `POST /api/feedback`. The old 👍/👎 and the `vote` field are gone from the web app.
+- **Comment:** choosing an action opens "Add a comment (optional)" with **Save** and
+  **Cancel** (Esc cancels too). The comment goes with the action because the API keeps
+  only the first feedback per pick (TM11-83). It's trimmed, blank means none, and the
+  box stops at the API's 500 characters with a counter.
+- **Confirmation:** once the API answers, the actions give way to "Saved: …" (with the
+  comment, if any) for that pick only, and focus moves to it. A repeat answered with
+  `duplicate: true` shows "Already saved: …" with the first feedback. Saved feedback is
+  kept per query and rank on the page, so a new search starts with fresh actions.
+- **Failure:** saving waits for the API rather than assuming success. A failure keeps
+  the choice and the comment and says why, with **Try again**; there's no retry for
+  `recommendation_not_found`.
+- **Clicks:** the prompt's root has `data-card-action`, so clicks in it, including the
+  comment box, don't open the detail panel.
+- **Not yet:** feedback is stored only (it doesn't change ranking), and History doesn't
+  show it.
+- Tests: `FeedbackPrompt.test.tsx` and `lib/discover/feedback.test.ts` (one block per
+  acceptance criterion), the TM11-82 blocks in `RecommendationCard.test.tsx` and
+  `app/(app)/page.test.tsx`, and `e2e/feedback.spec.ts` (Playwright, including the open
+  comment box at 320px).
 
 ---
 

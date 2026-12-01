@@ -45,9 +45,11 @@ export function ResultsSkeleton({ message, count = 3 }: { message: string; count
               </div>
               <div className="mt-3 flex h-11 items-center justify-between">
                 <div className={`h-4 w-28 ${BLOCK}`} />
+                {/* TM11-82's three feedback actions. */}
                 <div className="flex gap-1.5">
-                  <div className={`h-11 w-11 rounded-full ${BLOCK}`} />
-                  <div className={`h-11 w-11 rounded-full ${BLOCK}`} />
+                  <div className={`h-11 w-28 rounded-full ${BLOCK}`} />
+                  <div className={`h-11 w-28 rounded-full ${BLOCK}`} />
+                  <div className={`h-11 w-28 rounded-full ${BLOCK}`} />
                 </div>
               </div>
             </div>
