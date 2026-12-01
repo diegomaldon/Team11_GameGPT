@@ -33,22 +33,6 @@ export function ArrowRight(props: IconProps) {
     </svg>
   );
 }
-export function ThumbUp(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3z" />
-      <path d="M7 11l4-7a2.5 2.5 0 0 1 2.5 2.5V9h4.5a2 2 0 0 1 2 2.3l-1.1 6A2 2 0 0 1 17.9 19H7" />
-    </svg>
-  );
-}
-export function ThumbDown(props: IconProps) {
-  return (
-    <svg {...base(props)}>
-      <path d="M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3z" />
-      <path d="M17 13l-4 7a2.5 2.5 0 0 1-2.5-2.5V15H6a2 2 0 0 1-2-2.3l1.1-6A2 2 0 0 1 7.1 5H17" />
-    </svg>
-  );
-}
 export function Star(props: IconProps) {
   return (
     <svg {...base(props)} fill="currentColor" stroke="none">

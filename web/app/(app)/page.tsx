@@ -19,12 +19,21 @@
 // Each pick is a RecommendationCard (TM11-75) in the pipeline's rank order; its title
 // opens GameDetailPanel, and closing the panel returns focus to that title.
 //
+// TM11-82: each card takes Not interested, Already played or Add to wishlist, with an
+// optional comment. What the API stored is kept per pick, keyed by query and rank, so a
+// save that lands after a new search can't mark a card in the new results.
+//
 // TM11-78: below the results, Recent searches lists the last few queries with the
 // games they found, and each of those opens the same detail panel.
 
 import { useEffect, useRef, useState } from "react";
 import { recommend, sendFeedback } from "@/lib/api/client";
-import type { Recommendation, RecommendResponse, Vote } from "@/lib/api/types";
+import type {
+  FeedbackResponse,
+  FeedbackType,
+  Recommendation,
+  RecommendResponse,
+} from "@/lib/api/types";
 import { describeFailure, type FailureState } from "@/lib/api/failureState";
 import { NO_RESULTS_MESSAGE, promptLike } from "@/lib/discover/featured";
 import { searchProgressMessage } from "@/lib/discover/searchProgress";
@@ -50,7 +59,8 @@ export default function DiscoverPage() {
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<FailureState | null>(null);
   const [result, setResult] = useState<RecommendResponse | null>(null);
-  const [voted, setVoted] = useState<Record<number, Vote>>({});
+  // TM11-82: feedback the API stored, keyed by feedbackKey(query_id, rank).
+  const [feedback, setFeedback] = useState<Record<string, FeedbackResponse>>({});
   const [progressMessage, setProgressMessage] = useState(() => searchProgressMessage(0));
   // TM11-75/78: the game whose detail panel is open, and the button that opened it,
   // so focus can go back there when the panel closes.
@@ -92,7 +102,6 @@ export default function DiscoverPage() {
     setLoading(true);
     setFailure(null);
     setResult(null);
-    setVoted({});
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     try {
@@ -110,20 +119,20 @@ export default function DiscoverPage() {
 
   const findLike = (title: string) => void run(promptLike(title));
 
-  async function vote(rec: Recommendation, v: Vote) {
-    if (!result) return;
-    setVoted((prev) => ({ ...prev, [rec.rank]: v }));
-    try {
-      await sendFeedback({
-        query_id: result.query_id,
-        game_id: rec.game_id ?? null,
-        title: rec.title,
-        rank: rec.rank,
-        vote: v,
-      });
-    } catch {
-      /* optimistic */
-    }
+  // Rejects when the save fails, so the card's prompt can say so and offer Try again.
+  async function saveFeedback(
+    queryId: string,
+    rec: Recommendation,
+    type: FeedbackType,
+    comment: string | null,
+  ) {
+    const stored = await sendFeedback({
+      query_id: queryId,
+      rank: rec.rank,
+      feedback_type: type,
+      comment,
+    });
+    setFeedback((prev) => ({ ...prev, [feedbackKey(queryId, rec.rank)]: stored }));
   }
 
   function openDetail(target: DetailTarget, opener: HTMLElement) {
@@ -226,8 +235,8 @@ export default function DiscoverPage() {
                   key={`${rec.rank}-${rec.title}`}
                   rec={rec}
                   index={i}
-                  vote={voted[rec.rank]}
-                  onVote={(r, v) => void vote(r, v)}
+                  feedback={feedback[feedbackKey(result.query_id, rec.rank)]}
+                  onFeedback={(r, type, comment) => saveFeedback(result.query_id, r, type, comment)}
                   onOpen={(r, opener) => openDetail(targetFromRecommendation(r), opener)}
                 />
               ))}
@@ -241,4 +250,8 @@ export default function DiscoverPage() {
       <GameDetailPanel target={detail} onClose={closeDetail} />
     </>
   );
+}
+
+function feedbackKey(queryId: string, rank: number): string {
+  return `${queryId}:${rank}`;
 }
