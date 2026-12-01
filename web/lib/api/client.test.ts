@@ -8,8 +8,10 @@ vi.mock("../auth/token", () => ({ getAccessToken: () => null }));
 const {
   ApiError,
   getHistory,
+  NETWORK_ERROR_CODE,
   getLibrary,
   recommend,
+  recordGameView,
   REQUEST_TIMEOUT_CODE,
   startLibrarySync,
 } = await import("./client");
@@ -92,10 +94,14 @@ describe("request time limits", () => {
     expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
   });
 
-  it("still reports a network failure as it is, not as a timeout", async () => {
+  it("reports a network failure as one, not as a timeout", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    await expect(recommend("cozy farming")).rejects.toBeInstanceOf(TypeError);
+    const err = await recommend("cozy farming").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe(NETWORK_ERROR_CODE);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(0);
   });
 });
 
@@ -128,5 +134,44 @@ describe("getHistory", () => {
     const err = await rejectionAfter(getHistory(), 10_000);
 
     expect((err as InstanceType<typeof ApiError>).code).toBe(REQUEST_TIMEOUT_CODE);
+  });
+});
+
+// TM11-79: a page view is fire-and-forget; it must never break the detail panel.
+describe("recordGameView", () => {
+  const STARDEW = "11111111-1111-4111-8111-111111111111";
+
+  it("posts the source to the game's views endpoint", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(204, null));
+    vi.stubGlobal("fetch", fetch);
+
+    await recordGameView(STARDEW, "history");
+
+    const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toMatch(new RegExp(`/api/games/${STARDEW}/views$`));
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({ source: "history" });
+  });
+
+  it("sends an empty body when the source isn't known", async () => {
+    const fetch = vi.fn().mockResolvedValue(response(204, null));
+    vi.stubGlobal("fetch", fetch);
+
+    await recordGameView(STARDEW);
+
+    expect(JSON.parse((fetch.mock.calls[0][1] as RequestInit).body as string)).toEqual({});
+  });
+
+  it("never throws: not on an error response, a network failure or a timeout", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(503, {})));
+    await expect(recordGameView(STARDEW)).resolves.toBeUndefined();
+
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(recordGameView(STARDEW)).resolves.toBeUndefined();
+
+    vi.stubGlobal("fetch", hangingFetch());
+    const done = recordGameView(STARDEW);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(done).resolves.toBeUndefined();
   });
 });

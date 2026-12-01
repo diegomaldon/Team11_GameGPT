@@ -5,14 +5,18 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import type { LibraryItem } from "@/lib/api/types";
 import type { OwnedGame } from "@/lib/mock/data";
-import { getGame, getLibrary } from "@/lib/api/client";
+import { getGame, getLibrary, recordGameView } from "@/lib/api/client";
 import { fixtureGetGame } from "@/lib/api/fixtures";
 import { useMock } from "@/lib/mock/store";
 import { useLibraryRefresh, type LibraryRefresh } from "@/lib/library/useLibraryRefresh";
 import LibraryPage from "./page";
 import { clearGameCache, loadGame, peekGame } from "@/lib/discover/gameDetailCache";
 
-vi.mock("@/lib/api/client", () => ({ getLibrary: vi.fn(), getGame: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({
+  getLibrary: vi.fn(),
+  getGame: vi.fn(),
+  recordGameView: vi.fn(async () => {}),
+}));
 vi.mock("@/lib/mock/store", () => ({ useMock: vi.fn() }));
 vi.mock("@/lib/library/useLibraryRefresh", () => ({ useLibraryRefresh: vi.fn() }));
 
@@ -491,6 +495,7 @@ describe("TM11-78 AC2: a library game opens the detail panel", () => {
 
     const dialog = screen.getByRole("dialog", { name: "Rust" });
     expect(getGame).toHaveBeenCalledWith(RUST_ID);
+    expect(recordGameView).toHaveBeenCalledWith(RUST_ID, "library"); // TM11-79
     expect(await within(dialog).findByText(/brutal multiplayer survival game/)).toBeTruthy();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
