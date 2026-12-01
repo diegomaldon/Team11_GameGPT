@@ -397,7 +397,7 @@ request.
 | `rank` | int ≥ 1 | required: which recommendation in that query |
 | `feedback_type` | `"NOT_INTERESTED"` \| `"ALREADY_PLAYED"` \| `"WISHLISTED"` | required, unless the deprecated `vote` is sent |
 | `comment` | string \| null | optional, at most 500 characters. Trimmed; blank is none |
-| `vote` | `"up"` \| `"down"` \| null | **deprecated**, until TM11-82 replaces the thumbs. `down` is stored as `NOT_INTERESTED`. `up` has no type: kept as a vote on the local schema, `422 thumbs_up_unsupported` on hosted. Send `feedback_type` or `vote`, not both |
+| `vote` | `"up"` \| `"down"` \| null | **deprecated**: the web app sends `feedback_type` since TM11-82, and `vote` is only read from older clients. `down` is stored as `NOT_INTERESTED`. `up` has no type: kept as a vote on the local schema, `422 thumbs_up_unsupported` on hosted. Send `feedback_type` or `vote`, not both |
 | `game_id`, `title` | | still accepted from the old client and ignored: the stored row takes them from the recommendation |
 
 **201** stored by this request. **200** the recommendation already had
@@ -422,15 +422,6 @@ feedback: nothing was stored, and the body is the first feedback with
 | 422 | `thumbs_up_unsupported` | `vote: "up"` on the hosted schema |
 | 422 | | no rating, both `feedback_type` and `vote`, an unknown type, `rank` below 1, or a comment over 500 characters (shape 2 in [Errors](#errors)) |
 | 503 | `db_unavailable` | the write failed; the cause is only logged |
-
--------|------|-------|
-| `query_id` | uuid | required |
-| `game_id` | uuid \| null | optional |
-| `title` | string | required (denormalized) |
-| `rank` | int \| null | optional |
-| `vote` | `"up"` \| `"down"` | required |
-
-**204** No Content. **503** `db_unavailable` on persistence failure.
 
 ---
 

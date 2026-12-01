@@ -140,7 +140,7 @@ class HistoryResponse(BaseModel):
 
 
 class Vote(str, Enum):
-    """The retired thumbs. Still accepted until TM11-82 replaces the buttons."""
+    """The retired thumbs, still read from older clients. The web app sends feedback_type (TM11-82)."""
 
     up = "up"
     down = "down"
