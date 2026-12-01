@@ -59,6 +59,34 @@ export function ResultsSkeleton({ message, count = 3 }: { message: string; count
 }
 
 /**
+ * Placeholder History list while it loads (TM11-84): entry-sized boxes, with the status
+ * text in an sr-only span inside the region so screen readers hear it (an aria-label on
+ * a status region with only hidden children isn't read out).
+ */
+export function HistorySkeleton({ count = 3 }: { count?: number }) {
+  const labelId = useId();
+  return (
+    <div role="status" aria-labelledby={labelId}>
+      <span id={labelId} className="sr-only">
+        Loading your history…
+      </span>
+      <ul aria-hidden="true" className="flex flex-col gap-3">
+        {Array.from({ length: count }, (_, i) => (
+          <li
+            key={i}
+            data-testid="history-skeleton"
+            className={cx(
+              "shimmer h-[104px] rounded-2xl border border-[var(--border)]",
+              "bg-[var(--surface)]",
+            )}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
  * Placeholder library: the toolbar's three controls, then cover cards on the same grid
  * as VirtualGrid. CSS `auto-fill` with `minmax(minCardWidth, 1fr)` gives the same column
  * count as gridMetrics(), and the inner `min()` keeps at least `minColumns`.

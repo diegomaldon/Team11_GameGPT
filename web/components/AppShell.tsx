@@ -1,7 +1,9 @@
 "use client";
 
 // The signed-in chrome (TM11-142): one header with the GameGPT wordmark, a centred pill
-// for Discover · Library · Settings, and the account button showing the user's name.
+// for Discover · Library · History · Settings, and the account button showing the user's
+// name. Below 390px the pill drops its icons and tightens its padding and text so all four
+// fit at 320px (TM11-84).
 // It replaces the old sidebar and the mobile top and bottom bars. Below 640px the pill
 // moves to its own row under the wordmark and spreads across the screen.
 
@@ -11,11 +13,12 @@ import Link from "next/link";
 import { useMock } from "@/lib/mock/store";
 import { useAuth } from "@/lib/auth/session";
 import { Avatar, cx } from "./ui";
-import { ChevronDown, Compass, Gear, Library, LogOut, Sliders } from "./icons";
+import { ChevronDown, Compass, Gear, History, Library, LogOut, Sliders } from "./icons";
 
 const NAV = [
   { href: "/", label: "Discover", Icon: Compass },
   { href: "/library", label: "Library", Icon: Library },
+  { href: "/history", label: "History", Icon: History }, // TM11-84
   { href: "/settings", label: "Settings", Icon: Sliders },
 ] as const;
 
@@ -79,7 +82,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors sm:flex-none",
+                  "flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors max-[389px]:px-1.5 max-[389px]:text-[13px] sm:flex-none",
                   active
                     ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
                     : "font-medium text-[var(--ink-faint)] hover:bg-[var(--raised)] hover:text-[var(--heading)]",
