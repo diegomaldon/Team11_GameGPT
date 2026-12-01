@@ -14,6 +14,10 @@
 // DetailSkeleton holds the panel's shape; a failed
 // read shows TM11-77's "detail" ServiceError with a retry. Store links come only from
 // the API's purchase_links; the contract says never to build one client-side.
+//
+// TM11-81 (REQ012): "Where to buy" has a row for every platform the game is on. Each
+// stored link opens the store in a new tab, so the panel stays open behind it; a platform
+// with no safe link says so (lib/discover/storeOptions.ts). GameGPT sells nothing.
 
 import { useEffect, useState } from "react";
 import { loadGame, peekGame } from "@/lib/discover/gameDetailCache";
@@ -26,11 +30,11 @@ import {
   namesText,
   platformsText,
   releaseYearText,
-  storeLinks,
   UNAVAILABLE,
   userScoreText,
   type DetailTarget,
 } from "@/lib/discover/gameDetail";
+import { noStoreLinkText, storeOptions } from "@/lib/discover/storeOptions";
 import { External } from "@/components/icons";
 import { Modal, cx } from "@/components/ui";
 import { DetailSkeleton } from "@/components/Skeletons";
@@ -103,7 +107,7 @@ function DetailBody({ target }: { target: DetailTarget }) {
 /** The panel's content. `detail` is null when nothing more is known than the target. */
 function DetailLayout({ target, detail }: { target: DetailTarget; detail: GameDetail | null }) {
   const { genres, tags } = genreTags(detail ?? { genres: [], tags: [] });
-  const links = storeLinks(detail?.purchase_links);
+  const stores = storeOptions(detail);
   const owned = detail?.owned_on ?? [];
 
   return (
@@ -186,18 +190,28 @@ function DetailLayout({ target, detail }: { target: DetailTarget; detail: GameDe
 
       <section aria-labelledby="detail-stores">
         <SectionHeading id="detail-stores">Where to buy</SectionHeading>
-        {links.length > 0 ? (
-          <ul className="mt-1 flex flex-wrap gap-x-5">
-            {links.map((link) => (
-              <li key={link.label}>
-                <a
-                  href={link.href}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--heading)] underline-offset-4 hover:underline"
-                >
-                  View on {link.label} <External className="h-3.5 w-3.5" />
-                </a>
+        {stores.length > 0 ? (
+          <ul className="mt-1 flex flex-col">
+            {stores.map((store) => (
+              <li key={store.platform} className="flex min-h-11 items-center">
+                {store.href ? (
+                  <a
+                    href={store.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cx(
+                      "inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold",
+                      "text-[var(--heading)] underline-offset-4 hover:underline",
+                    )}
+                  >
+                    View on {store.label} <External className="h-3.5 w-3.5" />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                ) : (
+                  <span className="text-sm text-[var(--ink-faint)]">
+                    {noStoreLinkText(store.label)}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
