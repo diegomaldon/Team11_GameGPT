@@ -715,6 +715,60 @@
           }
         }
       }
+    },
+    "/api/games/{game_id}/views": {
+      "post": {
+        "tags": [
+          "games"
+        ],
+        "summary": "Record Game View",
+        "description": "Log that the user opened a game's detail panel. Never fails the panel.\n\n`viewer_id` is the user the detail was read for. The log filter also stamps\nthe request's authenticated `user_id` on the line.",
+        "operationId": "record_game_view_api_games__game_id__views_post",
+        "parameters": [
+          {
+            "name": "game_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Game Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GameViewRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1333,6 +1387,30 @@
         ],
         "title": "GameSearchResult",
         "description": "One autocomplete suggestion: a row from the games catalogue."
+      },
+      "GameViewRequest": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recommendation",
+                  "library",
+                  "history"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Where the panel was opened from, for later tuning."
+          }
+        },
+        "type": "object",
+        "title": "GameViewRequest",
+        "description": "Body of POST /api/games/{game_id}/views (TM11-79)."
       },
       "HTTPValidationError": {
         "properties": {

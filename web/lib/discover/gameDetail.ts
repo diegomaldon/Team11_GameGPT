@@ -9,6 +9,7 @@
 
 import type {
   GameDetail,
+  GameViewSource,
   HistoryRecommendation,
   LibraryItem,
   Recommendation,
@@ -31,6 +32,8 @@ export type DetailTarget = {
   reason?: string | null;
   /** Shown before the fetch lands. */
   platforms?: readonly string[] | null;
+  /** Which surface opened the panel, sent with its page view (TM11-79). */
+  source?: GameViewSource;
 };
 
 export function targetFromRecommendation(rec: Recommendation): DetailTarget {
@@ -40,6 +43,7 @@ export function targetFromRecommendation(rec: Recommendation): DetailTarget {
     steamAppid: rec.steam_appid,
     reason: rec.reason,
     platforms: rec.platforms,
+    source: "recommendation",
   };
 }
 
@@ -49,6 +53,7 @@ export function targetFromHistory(rec: HistoryRecommendation): DetailTarget {
     title: rec.title,
     steamAppid: rec.steam_appid,
     reason: rec.reason,
+    source: "history",
   };
 }
 
@@ -59,6 +64,7 @@ export function targetFromLibrary(
     gameId: row.gameId ?? null,
     title: row.title,
     steamAppid: row.appid,
+    source: "library",
   };
 }
 
@@ -67,6 +73,7 @@ export function targetFromLibraryItem(item: LibraryItem): DetailTarget {
     gameId: item.game_id ?? null,
     title: item.title,
     steamAppid: item.steam_appid,
+    source: "library",
   };
 }
 
