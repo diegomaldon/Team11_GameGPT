@@ -6,6 +6,12 @@
 // from the API's purchase_links (never built here) and open the store's own page;
 // GameGPT sells nothing and processes no transaction.
 //
+// TM11-80 (REQ008): each row also says what the player can do there, following the
+// CIS453 Access Purchase Links flow: owned on that platform → "Owned" with no purchase
+// prompt; not owned but the platform is linked → "Buy on"; not linked → a neutral
+// "View on". Ownership comes from the API's owned_on (TM11-58), linked platforms from
+// LinkedPlatformsContext.
+//
 // The API's links were checked at ingestion (scripts/purchase_links.py, check_link).
 // They are checked again here before going into an href: https, the store's own host,
 // no credentials, no port, and a Steam link must be an /app/<id> page. A link that fails
@@ -25,12 +31,16 @@ const STORE_HOSTS: Readonly<Record<string, readonly string[]>> = {
 /** check_link's STEAM_APP_PATH: a Steam link must be a game's /app/<id> page. */
 const STEAM_APP_PATH = /^\/app\/\d+(\/|$)/;
 
+/** What a row offers: owned, a purchase on a linked platform, a look, or nothing. */
+export type StoreAction = "owned" | "buy" | "view" | "unavailable";
+
 export type StoreOption = {
   /** Lowercase platform, e.g. "steam". */
   platform: string;
   label: string;
-  /** The store page, or null when there is no safe stored link. */
+  /** The store page, or null when there is no safe stored link or the game is owned. */
   href: string | null;
+  action: StoreAction;
 };
 
 /** `href` when it is an https link on `platform`'s own store, else null. */
@@ -52,9 +62,13 @@ export function safeStoreUrl(platform: string, href: string): string | null {
   return isSafe ? url.href : null;
 }
 
-/** One row per platform the game is on or has a link for, in badge order. */
+/**
+ * One row per platform the game is on, is owned on or has a link for, in badge order.
+ * `linkedPlatforms` are the player's connected accounts; none means every row is neutral.
+ */
 export function storeOptions(
-  detail: Pick<GameDetail, "available_platforms" | "purchase_links"> | null,
+  detail: Pick<GameDetail, "available_platforms" | "purchase_links" | "owned_on"> | null,
+  linkedPlatforms: readonly string[] = [],
 ): StoreOption[] {
   if (!detail) {
     return [];
@@ -62,17 +76,21 @@ export function storeOptions(
   const links = new Map(
     Object.entries(detail.purchase_links ?? {}).map(([key, href]) => [normalise(key), href]),
   );
+  const owned = new Set((detail.owned_on ?? []).map(normalise));
+  const linked = new Set(linkedPlatforms.map(normalise));
   const listed = (detail.available_platforms ?? []).map(normalise);
-  const platforms = [...new Set([...listed, ...links.keys()])]
+  const platforms = [...new Set([...listed, ...owned, ...links.keys()])]
     .filter((platform) => storeHosts(platform).length > 0)
     .sort((a, b) => badgeRank(a) - badgeRank(b));
   return platforms.map((platform) => {
-    const href = links.get(platform);
-    return {
-      platform,
-      label: platformLabels([platform])[0],
-      href: href ? safeStoreUrl(platform, href) : null,
-    };
+    const label = platformLabels([platform])[0];
+    if (owned.has(platform)) {
+      return { platform, label, href: null, action: "owned" };
+    }
+    const stored = links.get(platform);
+    const href = stored ? safeStoreUrl(platform, stored) : null;
+    const action = !href ? "unavailable" : linked.has(platform) ? "buy" : "view";
+    return { platform, label, href, action };
   });
 }
 

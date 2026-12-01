@@ -12,6 +12,7 @@ import { fixtureGetGame } from "@/lib/api/fixtures";
 import type { DetailTarget } from "@/lib/discover/gameDetail";
 import { GameDetailPanel } from "./GameDetailPanel";
 import { clearGameCache, loadGame } from "@/lib/discover/gameDetailCache";
+import { LinkedPlatformsContext } from "@/lib/account/linkedPlatformsContext";
 
 vi.mock("@/lib/api/client", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/api/client")>()),
@@ -143,8 +144,9 @@ describe("AC3: missing fields render as unavailable rather than blank or broken"
     expect(fact("Critic score")).toBe("Unavailable");
     expect(fact("Platforms")).toBe("Unavailable");
     expect(fact("User score")).toBe("92% positive"); // what it has still shows
+    // No platforms or links, but the player owns it on Steam (TM11-80), so that's listed.
     const stores = within(dialog).getByRole("heading", { name: "Where to buy" }).parentElement!;
-    expect(stores.textContent).toContain("Unavailable");
+    expect(stores.textContent).toContain("Owned on Steam");
     expect(within(dialog).queryByRole("link")).toBeNull();
   });
 
@@ -270,5 +272,49 @@ describe("TM11-81: purchase links with an unavailable fallback (REQ012)", () => 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(stores().textContent).not.toMatch(/\$|price|checkout|cart/i);
     fetchSpy.mockRestore();
+  });
+});
+
+describe("TM11-80: availability and ownership badges (REQ008)", () => {
+  /** Opens the panel as a player who has linked `linked`. */
+  function openAs(linked: string[], target: DetailTarget) {
+    return render(
+      <LinkedPlatformsContext.Provider value={linked}>
+        <GameDetailPanel target={target} onClose={vi.fn()} />
+      </LinkedPlatformsContext.Provider>,
+    );
+  }
+  const stores = () =>
+    within(screen.getByRole("dialog")).getByRole("heading", { name: "Where to buy" })
+      .parentElement!;
+
+  it("lists every platform that carries the game", async () => {
+    openAs([], { gameId: STARDEW, title: "Stardew Valley" });
+    await screen.findByTestId("game-detail");
+    expect(stores().textContent).toContain("Steam");
+    expect(stores().textContent).toContain("Xbox");
+  });
+
+  it("marks an owned platform owned, with no purchase prompt", async () => {
+    openAs(["steam"], { gameId: RUST, title: "Rust" });
+    await screen.findByTestId("game-detail");
+    expect(stores().textContent).toContain("Owned on Steam");
+    expect(within(stores()).queryByRole("link")).toBeNull();
+  });
+
+  it("offers to buy on a linked platform the player doesn't own it on", async () => {
+    openAs(["steam"], { gameId: STARDEW, title: "Stardew Valley" });
+    const link = await screen.findByRole("link", { name: "Buy on Steam (opens in a new tab)" });
+    expect(link.getAttribute("href")).toBe("https://store.steampowered.com/app/413150");
+  });
+
+  it("only offers a neutral view on a platform the player hasn't linked", async () => {
+    openAs(["xbox"], { gameId: STARDEW, title: "Stardew Valley" });
+    expect(
+      await screen.findByRole("link", { name: "View on Steam (opens in a new tab)" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /buy on/i })).toBeNull();
+    // Xbox is linked but has no stored link, so there's nothing to buy with.
+    expect(stores().textContent).toContain("No Xbox store link yet");
   });
 });
