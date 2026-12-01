@@ -124,15 +124,3 @@ export function genreTags(detail: Pick<GameDetail, "genres" | "tags">): {
   const genres = once(detail.genres);
   return { genres, tags: once(detail.tags, MAX_TAGS) };
 }
-
-/** Store links to show, in the library's badge order. Only links the API sent. */
-export function storeLinks(
-  links?: Record<string, string> | null,
-): { label: string; href: string }[] {
-  const entries = Object.entries(links ?? {}).filter(([, href]) => /^https?:\/\//.test(href));
-  const labels = platformLabels(entries.map(([platform]) => platform));
-  const byLabel = new Map(
-    entries.map(([platform, href]) => [platformLabels([platform])[0], href] as const),
-  );
-  return labels.map((label) => ({ label, href: byLabel.get(label)! }));
-}
