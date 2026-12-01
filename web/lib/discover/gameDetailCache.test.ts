@@ -1,7 +1,7 @@
 // TM11-78. Fetched game details are kept for the session so the panel opens instantly
 // the second time, and Discover can prefetch its picks.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, REQUEST_TIMEOUT_CODE } from "@/lib/api/apiError";
+import { ApiError, NETWORK_ERROR_CODE, REQUEST_TIMEOUT_CODE } from "@/lib/api/apiError";
 import { getGame } from "@/lib/api/client";
 import { fixtureGetGame } from "@/lib/api/fixtures";
 import {
@@ -134,12 +134,14 @@ describe("a transient failure", () => {
   it("covers a 5xx and a network failure, but not a 404, a 4xx or a timeout", () => {
     expect(isTransient(new ApiError("x", 500))).toBe(true);
     expect(isTransient(new ApiError("x", 503))).toBe(true);
-    expect(isTransient(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isTransient(new ApiError("x", 0, null, NETWORK_ERROR_CODE))).toBe(true);
 
     expect(isTransient(new ApiError("x", 404, null, "game_not_found"))).toBe(false);
     expect(isTransient(new ApiError("x", 422))).toBe(false);
     expect(isTransient(new ApiError("x", 0, null, REQUEST_TIMEOUT_CODE))).toBe(false);
     expect(isTransient(new Error("unknown"))).toBe(false);
+    // A TypeError reaching here is a bug in our own response handling, not the network.
+    expect(isTransient(new TypeError("x is not a function"))).toBe(false);
   });
 
   it("a 404 isn't retried: the panel shows the game as not in the catalogue at once", async () => {

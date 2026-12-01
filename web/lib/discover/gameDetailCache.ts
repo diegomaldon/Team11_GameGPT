@@ -16,7 +16,7 @@
 // 4xx won't change on a retry, and a timeout has already waited READ_TIMEOUT_MS, so
 // those go straight to the panel.
 
-import { ApiError } from "@/lib/api/apiError";
+import { ApiError, NETWORK_ERROR_CODE } from "@/lib/api/apiError";
 import { getGame } from "@/lib/api/client";
 import type { GameDetail } from "@/lib/api/types";
 
@@ -40,10 +40,10 @@ function fresh(gameId: string, now: number): Entry | undefined {
   return entry;
 }
 
-/** Worth one more try: a server error, or a fetch that never got an answer. */
+/** Worth one more try: a server error, or a request that never reached the API. */
 export function isTransient(err: unknown): boolean {
-  if (err instanceof ApiError) return err.status >= 500;
-  return err instanceof TypeError; // fetch's network failure
+  if (!(err instanceof ApiError)) return false; // e.g. a bug handling the response
+  return err.status >= 500 || err.code === NETWORK_ERROR_CODE;
 }
 
 async function getGameWithRetry(gameId: string): Promise<GameDetail> {

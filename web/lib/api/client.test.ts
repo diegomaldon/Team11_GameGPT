@@ -8,6 +8,7 @@ vi.mock("../auth/token", () => ({ getAccessToken: () => null }));
 const {
   ApiError,
   getHistory,
+  NETWORK_ERROR_CODE,
   getLibrary,
   recommend,
   recordGameView,
@@ -93,10 +94,14 @@ describe("request time limits", () => {
     expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
   });
 
-  it("still reports a network failure as it is, not as a timeout", async () => {
+  it("reports a network failure as one, not as a timeout", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
 
-    await expect(recommend("cozy farming")).rejects.toBeInstanceOf(TypeError);
+    const err = await recommend("cozy farming").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).code).toBe(NETWORK_ERROR_CODE);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(0);
   });
 });
 

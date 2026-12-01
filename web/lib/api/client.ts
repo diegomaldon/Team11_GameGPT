@@ -33,7 +33,7 @@ import {
   fixtureStartSync,
   fixtureSyncLibrary,
 } from "./fixtures";
-import { ApiError, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
+import { ApiError, NETWORK_ERROR_CODE, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
 import { getAccessToken } from "../auth/token";
 import { newRequestId, setLastRequestId } from "../observability";
 import type {
@@ -60,7 +60,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const USE_FIXTURES = process.env.NEXT_PUBLIC_USE_FIXTURES === "1";
 
 // Re-exported so existing `import { ApiError } from "./client"` keeps working.
-export { ApiError, REQUEST_TIMEOUT_CODE };
+export { ApiError, NETWORK_ERROR_CODE, REQUEST_TIMEOUT_CODE };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -97,11 +97,14 @@ async function request<TResponse>(
       },
     });
   } catch (err) {
+    const method = init.method ?? "GET";
     if (timeout?.signal.aborted) {
-      const method = init.method ?? "GET";
       throw new ApiError(`${method} ${path} timed out`, 0, requestId, REQUEST_TIMEOUT_CODE);
     }
-    throw err;
+    // fetch only rejects when no response came back. Tagged, so a caller can tell this
+    // from a bug in handling a response (TM11-79's retry does).
+    throw new ApiError(`${method} ${path} didn't reach the API: ${String(err)}`, 0, requestId,
+      NETWORK_ERROR_CODE);
   } finally {
     if (timer) {
       clearTimeout(timer);
