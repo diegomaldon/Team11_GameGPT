@@ -193,6 +193,9 @@ describe("sendFeedback", () => {
     );
     expect(err).toBeInstanceOf(ApiError);
     expect((err as InstanceType<typeof ApiError>).code).toBe("recommendation_not_found");
+  });
+});
+
 // TM11-79: a page view is fire-and-forget; it must never break the detail panel.
 describe("recordGameView", () => {
   const STARDEW = "11111111-1111-4111-8111-111111111111";
