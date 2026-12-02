@@ -59,13 +59,14 @@ web/app/(app)/page.tsx  (user submits a query)
   └─ web/lib/api/client.ts  recommend(query)
        └─ POST /api/recommend
             └─ api/routers/recommend.py  recommend()
+                 ├─ feedback_weighting.load_profile(user_id)       → genre/tag affinities from their feedback (TM11-86)
                  ├─ RAGPipeline.recommend(user_id, query)         api/services/rag_pipeline.py
                  │    ├─ QueryParser.parse(query)                  → genre/mood/platform/title signals, logged (TM11-62)
                  │    ├─ EmbeddingService.embed_query(query)       → 384-dim vector (local HF)
                  │    ├─ HybridRetriever.retrieve(embedding, parsed, k=20)  (TM11-65)
                  │    │    ├─ VectorStore.top_k(embedding, k=50)   → semantic pool    ┐ concurrent
                  │    │    ├─ VectorStore.top_k(…, filters)        → genre/platform pool┘
-                 │    │    └─ merge_and_score                      → drop ruled out, weight, top 20
+                 │    │    └─ merge_and_score                      → drop ruled out, weight, ± feedback (≤0.15), top 20
                  │    ├─ DeduplicationService.filter_owned(...)    → drop games in owned_games, before the LLM (TM11-66)
                  │    ├─ fewer than 3 left → retrieve(k=100), filter only the new games, append
                  │    ├─ none left         → RecommendOutcome([], notice=all_owned), LLM skipped
@@ -120,7 +121,7 @@ Postgres schema (`supabase/migrations/0001_init.sql`, dims updated by `0002`):
 | `owned_games` | Cross-platform library (dedup source) | `user_id`, `game_id`, `platform`, `steam_appid`, `title` |
 | `queries` | One row per recommend call | `user_id`, `text` |
 | `recommendations` | Ranked results per query | `query_id`, `game_id`, `rank`, `title`, `reason` |
-| `recommendation_feedback` | One feedback per result, unique on (`query_id`, `rank`) (TM11-83; persisted only) | `query_id`, `game_id`, `title`, `rank`, `feedback_type`, `comment`, `created_at`, `vote` (deprecated thumbs) |
+| `recommendation_feedback` | One feedback per result, unique on (`query_id`, `rank`) (TM11-83); read back as the user's feedback profile (TM11-86) | `query_id`, `game_id`, `title`, `rank`, `feedback_type`, `comment`, `created_at`, `vote` (deprecated thumbs) |
 
 `games.embedding` is a **384-dim** `vector` (Hugging Face `all-MiniLM-L6-v2`),
 indexed with an IVFFlat cosine index. Migration `0002_embedding_dim_384.sql`
@@ -337,7 +338,6 @@ interface, so swapping it in later is a body change, not a signature change.
 | **Steam seeded fallback** — no `STEAM_API_KEY` | `api/services/library_sync.py` (`_FALLBACK_GAMES`, seed path) | Real Steam call (`_fetch_steam_games`) |
 | **Catalog fixture** — no `RAWG_API_KEY` | `scripts/seed_games.py` + `scripts/fixtures/games.json` | RAWG API (same script) |
 | **No auth** — single seeded dev user | `api/config.py` `dev_user_id`; seeded in `0001_init.sql` | Google OAuth (out of scope) |
-| **Feedback doesn't affect ranking** — persisted only | `api/routers/feedback.py` | Feedback-adjusted ranking (out of scope) |
 | **Front-end auth / library / account linking** — localStorage mock | `web/lib/mock/*`, `web/app/signin`, `web/app/(app)/{library,settings}` | Real auth + platform OAuth + import (out of scope) |
 | **Front-end fixture mode** — `NEXT_PUBLIC_USE_FIXTURES=1` | `web/lib/api/fixtures.ts` | Live API calls (default) |
 | **Out of scope entirely** — Xbox/Epic/PS import, game detail pages, purchase links, history, pagination | not built | — |
