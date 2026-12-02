@@ -42,6 +42,11 @@ same call `POST /api/feedback` makes, then deleted after the run.
   pushed Deep Rock Galactic (Co-op, Shooter) out of the top 10. Apex Legends
   was already slightly lowered by the seeded Dead Cells reaction (a shared
   `fast-paced` tag) and dropped out too.
+- **The rejected games stay out.** Dead Cells and Enter the Gungeon, both
+  marked Not interested, are dropped from every search for this account
+  (`test_the_seeded_not_interested_game_is_never_retrieved`). They weren't in
+  this query's top 10 either way, so the tables are the same after the PR #84
+  review change. A rerun reproduced the JSON byte for byte.
 - **It's per user.** A fresh user id reads no feedback and gets the "before"
   list (`test_ac1_another_users_feedback_is_never_read`).
 

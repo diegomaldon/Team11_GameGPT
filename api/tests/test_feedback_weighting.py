@@ -7,12 +7,15 @@ runs AC2's before and after against the seeded demo account.
 
 from __future__ import annotations
 
+import asyncio
 import math
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from api.db import repositories
 from api.main import create_app
 from api.models import FeedbackType, GameCandidate, Recommendation
 from api.routers import recommend as recommend_router
@@ -44,8 +47,8 @@ def game(title, similarity, *, genres=(), tags=()):
     )
 
 
-def reaction(kind, *, genres=(), tags=()):
-    return FeedbackSignal(kind, tuple(genres), tuple(tags))
+def reaction(kind, *, genres=(), tags=(), game_id=None):
+    return FeedbackSignal(kind, tuple(genres), tuple(tags), game_id)
 
 
 def titles(scored) -> list[str]:
@@ -108,12 +111,13 @@ def test_retrieval_reorders_toward_wishlisted_and_away_from_not_interested():
 
 def test_the_profile_reads_only_feedback_types_it_knows():
     profile = profile_from_rows([
-        ("NOT_INTERESTED", ["Roguelike"], ["roguelike"]),
-        ("THUMBS_UP", ["Adventure"], ["cozy"]),  # not a FeedbackType: skipped
+        ("NOT_INTERESTED", str(ROGUELIKE.game_id), ["Roguelike"], ["roguelike"]),
+        ("THUMBS_UP", None, ["Adventure"], ["cozy"]),  # not a FeedbackType: skipped
     ])
 
     assert set(profile.genres) == {"roguelike"}
     assert profile.reactions == 1
+    assert profile.excluded_ids == {ROGUELIKE.game_id}
 
 
 @pytest.mark.asyncio
@@ -122,7 +126,7 @@ async def test_the_profile_is_loaded_for_that_user_only(monkeypatch):
 
     async def signals(user_id, *, limit):
         asked.append(user_id)
-        return [("WISHLISTED", ["Adventure"], ["cozy"])]
+        return [("WISHLISTED", None, ["Adventure"], ["cozy"])]
 
     monkeypatch.setattr(feedback_weighting, "has_db", lambda: True)
     monkeypatch.setattr(feedback_weighting.repositories, "list_feedback_signals", signals)
@@ -139,6 +143,38 @@ async def test_no_database_means_no_weighting(monkeypatch):
     monkeypatch.setattr(feedback_weighting, "has_db", lambda: False)
 
     assert await feedback_weighting.load_profile(uuid4()) is EMPTY_PROFILE
+
+
+# ───── the reacted-to game itself (PR #84 review) ─────
+
+
+def test_a_not_interested_game_never_comes_back():
+    # The review's case: X leads Y by 0.06, more than a penalty could close.
+    x = game("Game X", 0.80, genres=["Action"], tags=["arena"])
+    y = game("Game Y", 0.74, genres=["Puzzle"], tags=["calm"])
+    profile = build_profile([reaction(NOT_INTERESTED, genres=x.genres, tags=x.tags,
+                                      game_id=x.game_id)])
+
+    assert titles(merge_and_score([[x, y]], ParsedQuery(), profile=profile)) == ["Game Y"]
+
+
+def test_an_already_played_game_never_comes_back_and_misses_the_cache():
+    profile = build_profile([reaction(ALREADY_PLAYED, genres=COZY.genres, tags=COZY.tags,
+                                      game_id=COZY.game_id)])
+
+    assert "A Short Hike" not in titles(merge_and_score([CATALOGUE], ParsedQuery(),
+                                                        profile=profile))
+    # Played moves no weights, but the profile, and its fingerprint, still change.
+    assert not profile.genres and not profile.tags
+    assert profile and profile.fingerprint != EMPTY_PROFILE.fingerprint
+
+
+def test_a_wishlisted_game_can_come_back():
+    profile = build_profile([reaction(WISHLISTED, genres=COZY.genres, tags=COZY.tags,
+                                      game_id=COZY.game_id)])
+
+    assert not profile.excluded_ids
+    assert "A Short Hike" in titles(merge_and_score([CATALOGUE], ParsedQuery(), profile=profile))
 
 
 # ───── AC2: before and after query (offline; the seeded DB version is in *_db.py) ─────
@@ -264,10 +300,13 @@ def test_the_fingerprint_follows_the_profile():
     one = build_profile([reaction(WISHLISTED, genres=["Adventure"])])
     same = build_profile([reaction(WISHLISTED, genres=["adventure"])])
     two = build_profile([reaction(WISHLISTED, genres=["Adventure"])] * 2)
+    played = build_profile([reaction(WISHLISTED, genres=["Adventure"]),
+                            reaction(ALREADY_PLAYED, game_id=COZY.game_id)])
 
     assert EMPTY_PROFILE.fingerprint == "none"
     assert one.fingerprint == same.fingerprint
     assert one.fingerprint != two.fingerprint
+    assert one.fingerprint != played.fingerprint
 
 
 # ───── the recommend route ─────
@@ -331,6 +370,62 @@ def test_new_feedback_misses_the_cache(client):
     assert CountingPipeline.profiles[-1] is state["profile"]
 
 
+def test_an_already_played_reaction_misses_the_cache(client):
+    api, state = client
+    _ask(api)
+    state["profile"] = build_profile([reaction(ALREADY_PLAYED, game_id=COZY.game_id)])
+    _ask(api)
+
+    assert CountingPipeline.runs == 2
+
+
+def test_the_profile_and_fingerprint_reads_run_together(client, monkeypatch):
+    api, state = client
+    started: list[str] = []
+    both = asyncio.Event()
+
+    async def fingerprint(self, user_id):
+        started.append("fingerprint")
+        if len(started) == 2:
+            both.set()
+        try:
+            await asyncio.wait_for(both.wait(), timeout=1)
+        except TimeoutError:
+            started.append("timed out")  # the route swallows it, so record it
+            raise
+        return "3:abc"
+
+    async def profile(user_id):
+        started.append("profile")
+        if len(started) == 2:
+            both.set()
+        try:  # times out if the reads run one after the other
+            await asyncio.wait_for(both.wait(), timeout=1)
+        except TimeoutError:
+            started.append("timed out")
+            raise
+        return EMPTY_PROFILE
+
+    monkeypatch.setattr(DeduplicationService, "library_fingerprint", fingerprint)
+    monkeypatch.setattr(recommend_router, "load_profile", profile)
+
+    _ask(api)
+
+    assert sorted(started) == ["fingerprint", "profile"]
+
+
+def test_the_profile_read_is_timed_on_its_own(client, caplog):
+    api, state = client
+    state["profile"] = build_profile([reaction(WISHLISTED, genres=["Adventure"])])
+
+    with caplog.at_level("INFO", logger="gamegpt.recommend"):
+        _ask(api)
+
+    [line] = [r for r in caplog.records if r.getMessage() == "recommend.feedback_profile"]
+    assert line.feedback_ms >= 0
+    assert line.reactions == 1 and line.genres == 1 and line.excluded == 0
+
+
 def test_a_failed_feedback_read_still_recommends_unweighted(client):
     api, state = client
     state["profile"] = RuntimeError("db down")
@@ -339,3 +434,107 @@ def test_a_failed_feedback_read_still_recommends_unweighted(client):
 
     assert body["recommendations"][0]["title"] == "A Short Hike"
     assert CountingPipeline.profiles == [EMPTY_PROFILE]  # unweighted
+
+
+# ───── the SQL, pinned on both schemas (PR #84 review) ─────
+#
+# The hosted shape has never run against the hosted project, and a failed read
+# only logs recommend.feedback_unavailable, so a broken query would quietly turn
+# the feature off. These pin what each shape sends.
+
+
+class FakeCursor:
+    def __init__(self, rows):
+        self.rows = rows
+        self.sent: list[tuple[str, tuple]] = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    async def execute(self, sql, params=()):
+        self.sent.append((sql, params))
+
+    async def fetchall(self):
+        return self.rows
+
+
+class FakeConnection:
+    def __init__(self, cursor):
+        self._cursor = cursor
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def cursor(self):
+        return self._cursor
+
+
+def _use_shape(monkeypatch, shape, cursor):
+    async def current_shape():
+        return shape
+
+    monkeypatch.setattr(repositories, "catalogue_shape", current_shape)
+    monkeypatch.setattr(repositories, "connection", lambda: FakeConnection(cursor))
+
+
+HOSTED_SIGNALS_SQL = (
+    "select f.feedback_type::text, r.game_id, g.genres, g.tags "
+    "from public.recommendation_feedback f "
+    "join public.recommendations r on r.recommendation_id = f.recommendation_id "
+    "join public.games g on g.game_id = r.game_id "
+    "where f.user_id = %s "
+    "order by f.created_at desc limit %s"
+)
+LEGACY_SIGNALS_SQL = (
+    "select f.feedback_type, f.game_id, g.genres, g.tags "
+    "from recommendation_feedback f "
+    "join queries q on q.id = f.query_id "
+    "join games g on g.id = f.game_id "
+    "where q.user_id = %s and f.feedback_type is not null "
+    "order by f.created_at desc limit %s"
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shape,expected", [
+    ("hosted", HOSTED_SIGNALS_SQL), ("legacy", LEGACY_SIGNALS_SQL),
+])
+async def test_each_schema_sends_its_pinned_feedback_query(monkeypatch, shape, expected):
+    game_id = uuid4()
+    cursor = FakeCursor([("NOT_INTERESTED", str(game_id), ["Roguelike"], None)])
+    _use_shape(monkeypatch, shape, cursor)
+    user = uuid4()
+
+    rows = await repositories.list_feedback_signals(user, limit=200)
+
+    assert cursor.sent == [(expected, (str(user), 200))]
+    assert rows == [("NOT_INTERESTED", game_id, ["Roguelike"], [])]
+
+
+@pytest.mark.asyncio
+async def test_the_optional_feedback_read_retries_once(monkeypatch):
+    calls = []
+
+    class Down:
+        async def __aenter__(self):
+            calls.append(1)
+            raise psycopg.OperationalError("db down")
+
+        async def __aexit__(self, *exc):
+            return False
+
+    async def legacy():
+        return "legacy"
+
+    monkeypatch.setattr(repositories, "catalogue_shape", legacy)
+    monkeypatch.setattr(repositories, "connection", lambda: Down())
+
+    with pytest.raises(psycopg.OperationalError):
+        await repositories.list_feedback_signals(uuid4(), limit=200)
+    assert len(calls) == 2  # the first try and one retry

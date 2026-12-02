@@ -28,7 +28,8 @@ Hades" is not answered with Hades II.
 When the player has left feedback, their FeedbackProfile (TM11-86) adds a
 bounded adjustment to each score, so games like the ones they wishlisted rise
 and games like the ones they weren't interested in sink. The cut to `k` comes
-after, so a game just outside it can move in. See feedback_weighting.py.
+after, so a game just outside it can move in. A game the player marked Not
+interested or Already played is dropped outright. See feedback_weighting.py.
 
 Deterministic: the same query, catalogue and feedback give the same list. Ties break on
 similarity, then title, then game_id, never on the order the database
@@ -126,7 +127,8 @@ def merge_and_score(
     total = weights.semantic + weights.metadata
     scored = []
     for c in by_id.values():
-        if is_ruled_out(c, parsed):
+        # The player's own Not interested and Already played games go too (TM11-86).
+        if is_ruled_out(c, parsed) or profile.excludes(c.game_id):
             continue
         similarity = c.similarity or 0.0
         match = metadata_match(c, parsed)

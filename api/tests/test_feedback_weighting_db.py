@@ -85,9 +85,23 @@ def test_ac1_the_seeded_not_interested_is_read_with_its_games_genres(cozy_query_
     signals = _run(repositories.list_feedback_signals(DEV_USER, limit=200))
 
     # Seeded: one thumbs-down (read as NOT_INTERESTED) and four untyped thumbs-ups.
-    assert [(t, sorted(g)) for t, g, _ in signals] == [
+    assert [(t, sorted(g)) for t, _, g, _ in signals] == [
         ("NOT_INTERESTED", ["Metroidvania", "Roguelike"]),
     ]
+    dead_cells = _run(_fetch("select id from games where title = 'Dead Cells'"))
+    assert signals[0][1] == UUID(str(dead_cells[0][0]))
+
+
+def test_the_seeded_not_interested_game_is_never_retrieved(cozy_query_id):
+    if not _run(_fetch("select 1 from games where embedding is not null limit 1")):
+        pytest.skip("no embeddings: run scripts/embed_games.py")
+    embedding = _run(EmbeddingService().embed_query("a fast, hard roguelike like Dead Cells"))
+    leg = _run(VectorStore().top_k(embedding, k=167))
+    profile = _run(load_profile(DEV_USER))
+
+    assert "Dead Cells" in [c.title for c in leg]
+    assert "Dead Cells" not in [s.candidate.title for s in
+                                merge_and_score([leg], ParsedQuery(), profile=profile)]
 
 
 def test_ac1_another_users_feedback_is_never_read(cozy_query_id):
