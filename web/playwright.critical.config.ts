@@ -1,0 +1,98 @@
+import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * GameGPT · TM11-89 · End-to-end tests for the critical demo path.
+ *
+ * Unlike playwright.config.ts, whose specs answer the API with page.route, this runs
+ * the real stack: the FastAPI app on a seeded Postgres (scripts/seed_demo.py and
+ * scripts/embed_games.py) behind the real Next dev server. Only what CI can't reach is
+ * stubbed, at the network edge, inside the spec: Supabase Auth and the platform_accounts
+ * table (no Supabase project in CI), and Steam's OpenID page (needs a real Steam login).
+ * See docs/E2E.md.
+ *
+ *   DATABASE_URL  required: the seeded database
+ *   E2E_PYTHON    the Python that has the API's requirements (default: python)
+ *
+ * The API runs keyless on purpose (stub embeddings, deterministic ranking, Steam's
+ * seeded fallback) so a run doesn't depend on, or spend, any live API. The ports
+ * avoid 3000 and 8000, so a dev server already running there is never reused.
+ *
+ * Quarantine: a test tagged @quarantine is skipped here and run on its own, allowed to
+ * fail (`npm run test:e2e:quarantine`). Tag a flaky test; never delete it.
+ */
+
+const WEB_PORT = 3100;
+const API_PORT = 8100;
+const WEB_URL = `http://localhost:${WEB_PORT}`;
+const API_URL = `http://localhost:${API_PORT}`;
+const QUARANTINE = /@quarantine/;
+const quarantineRun = !!process.env.E2E_QUARANTINE;
+
+if (!process.env.DATABASE_URL) {
+  throw new Error(
+    "TM11-89 critical-path E2E needs DATABASE_URL pointing at a seeded database " +
+      "(scripts/seed_demo.py, then scripts/embed_games.py). See docs/E2E.md.",
+  );
+}
+
+export default defineConfig({
+  testDir: "./e2e/critical",
+  testMatch: "**/*.spec.ts",
+  outputDir: "test-results/critical",
+  // One story, in order, against one database.
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  // No retries: a retry would hide exactly the flakiness this suite must surface.
+  retries: 0,
+  grep: quarantineRun ? QUARANTINE : undefined,
+  grepInvert: quarantineRun ? undefined : QUARANTINE,
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
+  reporter: [
+    ["html", { outputFolder: "playwright-report/critical", open: "never" }],
+    ["json", { outputFile: "test-results/critical/results.json" }],
+    ["list"],
+  ],
+  use: {
+    baseURL: WEB_URL,
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+  },
+  projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    {
+      command: `${process.env.E2E_PYTHON ?? "python"} -m uvicorn api.main:app --port ${API_PORT}`,
+      cwd: "..",
+      url: `${API_URL}/api/health`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        DATABASE_URL: process.env.DATABASE_URL,
+        DEV_USER_ID: process.env.DEV_USER_ID ?? "00000000-0000-0000-0000-000000000001",
+        CORS_ORIGINS: WEB_URL,
+        EMBEDDING_STUB: "1",
+        // Empty beats a value in ../.env (load_dotenv never overrides a set variable),
+        // so a developer's real keys stay out of the run.
+        GEMINI_API_KEY: "",
+        ANTHROPIC_API_KEY: "",
+        STEAM_API_KEY: "",
+        RAWG_API_KEY: "",
+        SENTRY_DSN: "",
+      },
+    },
+    {
+      command: `npm run dev -- --port ${WEB_PORT}`,
+      url: WEB_URL,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: {
+        NEXT_PUBLIC_API_URL: API_URL,
+        NEXT_PUBLIC_USE_FIXTURES: "0",
+        // Placeholders: the spec answers this host, so no real Supabase is touched.
+        NEXT_PUBLIC_SUPABASE_URL: "https://e2e-critical.supabase.co",
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: "e2e-critical-anon-key",
+      },
+    },
+  ],
+});
