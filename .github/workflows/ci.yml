@@ -111,7 +111,8 @@ jobs:
         run: npm ci --prefer-offline --no-audit --fund=false
 
       - name: Vitest
-        run: npm run test -- --run --reporter=default --reporter=github-actions
+        # --coverage also enforces the floors in vitest.config.ts (TM11-98).
+        run: npm run test -- --run --coverage --reporter=default --reporter=github-actions
 
       - name: Upload coverage
         if: always()
@@ -142,6 +143,11 @@ jobs:
     name: API tests
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # TM11-98: every pytest step below appends to one coverage file (.coveragerc),
+    # which the coverage job combines with db-seeded's.
+    env:
+      PYTEST_ADDOPTS: --cov --cov-append --cov-report=
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage.unit
     steps:
       - uses: actions/checkout@v4
 
@@ -163,7 +169,7 @@ jobs:
             "psycopg[binary]==3.2.3" \
             tenacity==9.0.0 \
             pytest==8.3.4 \
-            pytest-asyncio==0.25.2
+            pytest-asyncio==0.25.2 \n            pytest-cov==6.0.0
 
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
@@ -343,6 +349,14 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_deduplication.py -v
 
+      - name: Upload API coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage-unit
+          path: .coverage.unit
+          include-hidden-files: true
+          retention-days: 7
+
   # -------------------------------------------------------------------------
   # TM11-88. The only job with a real database. It builds the local schema,
   # seeds the demo account with scripts/seed_demo.py (the same command the demo
@@ -371,6 +385,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gamegpt
       EMBEDDING_STUB: '1'
+      # TM11-98, as in api-tests.
+      PYTEST_ADDOPTS: --cov --cov-append --cov-report=
+      COVERAGE_FILE: ${{ github.workspace }}/.coverage.db
     defaults:
       run:
         working-directory: .
@@ -392,7 +409,7 @@ jobs:
             "psycopg[binary]==3.2.3" \
             tenacity==9.0.0 \
             pytest==8.3.4 \
-            pytest-asyncio==0.25.2
+            pytest-asyncio==0.25.2 \n            pytest-cov==6.0.0
 
       - name: Seed schema, catalogue and demo account
         run: python scripts/seed_demo.py
@@ -420,6 +437,73 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_vector_store.py -v
 
+      - name: Upload API coverage data
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-coverage-db
+          path: .coverage.db
+          include-hidden-files: true
+          retention-days: 7
+
+  # -------------------------------------------------------------------------
+  # TM11-98 coverage gate. Two thresholds, documented in docs/TESTING.md:
+  #   - overall floors: API 90% (the two API jobs combined) here, web in
+  #     vitest.config.ts (enforced by the Unit tests job);
+  #   - new code: 80% of the lines a PR adds or changes, API and web, by diff-cover
+  #     against main. On a push to main there is no diff, so only the floors apply.
+  # -------------------------------------------------------------------------
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [test, api-tests, db-seeded]
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # diff-cover compares against main, so it needs main's history too.
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install
+        run: pip install coverage==7.6.9 diff-cover==9.2.0
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: api-coverage-*
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: coverage
+          path: web/coverage
+
+      - name: API coverage, both jobs combined (floor 90%)
+        run: |
+          coverage combine --keep .coverage.unit .coverage.db
+          coverage report --fail-under=90
+          coverage xml
+          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: New code covered (80%)
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          diff-cover coverage.xml --compare-branch="$BASE" --fail-under=80             --markdown-report diff-api.md
+          # Vitest writes paths relative to web/; git's diff is relative to the repo root.
+          sed 's#^SF:#SF:web/#' web/coverage/lcov.info > lcov-root.info
+          diff-cover lcov-root.info --compare-branch="$BASE" --fail-under=80             --markdown-report diff-web.md
+
+      - name: New-code report
+        if: always() && github.event_name == 'pull_request'
+        run: cat diff-api.md diff-web.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
   # -------------------------------------------------------------------------
   # Aggregate gate. Optional but worth having: point the ruleset at this one check
   # instead of three, and adding a fourth job later needs no ruleset edit. `needs`
@@ -429,7 +513,7 @@ jobs:
     name: CI
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [lint, typecheck, test, api-tests, db-seeded]
+    needs: [lint, typecheck, test, api-tests, db-seeded, coverage]
     if: always()
     steps:
       - name: Verify every check passed
@@ -442,11 +526,12 @@ jobs:
           echo "test=${{ needs.test.result }}"
           echo "api-tests=${{ needs['api-tests'].result }}"
           echo "db-seeded=${{ needs['db-seeded'].result }}"
+          echo "coverage=${{ needs.coverage.result }}"
           if [ "${{ needs.lint.result }}" != "success" ] \
           || [ "${{ needs.typecheck.result }}" != "success" ] \
           || [ "${{ needs.test.result }}" != "success" ] \
           || [ "${{ needs['api-tests'].result }}" != "success" ] \
-          || [ "${{ needs['db-seeded'].result }}" != "success" ]; then
+          || [ "${{ needs['db-seeded'].result }}" != "success" ]           || [ "${{ needs.coverage.result }}" != "success" ]; then
             echo "::error::One or more required checks failed."
             exit 1
           fi
