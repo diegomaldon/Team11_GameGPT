@@ -17,8 +17,16 @@ Usage (from the repo root, with the venv active and DATABASE_URL set):
     python scripts/seed_demo.py --reset     # wipe the demo account first, then seed
     python scripts/seed_demo.py --check     # seed nothing; exit 1 if anything is missing
 
+The hosted Supabase demo (TM11-22) takes --hosted, and is never written without it:
+    python scripts/seed_demo.py --hosted --reset   # put the hosted demo account back
+    python scripts/seed_demo.py --hosted --check   # read only
+On hosted it touches only DEV_USER_ID's library, linked Steam account, history
+and feedback. The schema and catalogue there belong to the migrations and
+TM11-159, and the user itself to Supabase Auth, so the demo account must
+already have signed up. See docs/RUNBOOK.md, Resetting the demo account.
+
 Exits 0 on success, 1 when --check finds missing rows, and 2 when there is no
-database or it has the hosted Supabase schema instead of the local slice.
+database, the schema doesn't match --hosted, or the hosted demo user is missing.
 
 Live recommendations also need vectors: run scripts/embed_games.py after this.
 """
@@ -326,6 +334,143 @@ async def summarise_demo_account(cur: Any, user_id: UUID) -> SeedSummary:
     return SeedSummary(*await cur.fetchone())
 
 
+# ─────────────────────────── hosted demo account (TM11-22) ───────────────────────────
+#
+# The hosted shape (20260915120200_create_core_tables.sql) differs from the local
+# slice: users is keyed on auth.users, owned_games hangs off a platform account
+# and must point at a catalogue game, and feedback has types, not thumbs.
+
+# The hosted feedback_type enum has no thumbs; a thumbs-up is the positive one.
+HOSTED_FEEDBACK_TYPE = {"up": "WISHLISTED", "down": "NOT_INTERESTED"}
+
+
+def hosted_platform_account_id(user_id: UUID) -> UUID:
+    return uuid5(DEMO_NAMESPACE, f"hosted:platform_account:{user_id}")
+
+
+async def hosted_user_exists(cur: Any, user_id: UUID) -> bool:
+    await cur.execute(
+        "select exists (select 1 from public.users where user_id = %s)", (str(user_id),)
+    )
+    row = await cur.fetchone()
+    return bool(row and row[0])
+
+
+async def reset_hosted_demo_account(cur: Any, user_id: UUID) -> None:
+    """Delete the account's rows. recommendations and feedback cascade from queries."""
+    for table in ("queries", "owned_games", "platform_accounts"):
+        await cur.execute(f"delete from public.{table} where user_id = %s", (str(user_id),))
+
+
+async def seed_hosted_demo_account(cur: Any, user_id: UUID) -> list[str]:
+    """Write the demo account on hosted. Every statement upserts.
+
+    Returns the titles left out because the hosted catalogue doesn't have them.
+    """
+    await cur.execute(
+        "select steam_appid, game_id from public.games where steam_appid = any(%s)",
+        (sorted(demo_appids()),),
+    )
+    game_ids = {appid: str(game_id) for appid, game_id in await cur.fetchall()}
+    uid = str(user_id)
+
+    await cur.execute(
+        "insert into public.platform_accounts "
+        "(platform_account_id, user_id, platform, platform_user_id, import_method, "
+        "last_synced_at) values (%s, %s, 'STEAM', %s, 'OAUTH', now()) "
+        "on conflict (user_id, platform) do update set "
+        "platform_user_id = excluded.platform_user_id, last_synced_at = excluded.last_synced_at "
+        "returning platform_account_id",
+        (str(hosted_platform_account_id(user_id)), uid, DEMO_STEAM_ID),
+    )
+    # An existing Steam link keeps its id, so read it back rather than assume ours.
+    account_id = str((await cur.fetchone())[0])
+
+    await cur.executemany(
+        "insert into public.owned_games "
+        "(user_id, platform_account_id, game_id, playtime_minutes) values (%s, %s, %s, %s) "
+        "on conflict (platform_account_id, game_id) do update set "
+        "playtime_minutes = excluded.playtime_minutes",
+        [
+            (uid, account_id, game_ids[t.steam_appid], t.playtime_minutes)
+            for t in DEMO_LIBRARY if t.steam_appid in game_ids
+        ],
+    )
+    for age, q in enumerate(DEMO_QUERIES):
+        # A day apart, the first newest, so History reads in the listed order.
+        await cur.execute(
+            "insert into public.queries (query_id, user_id, query_text, created_at) "
+            "values (%s, %s, %s, now() - make_interval(hours => %s)) "
+            "on conflict (query_id) do update set "
+            "query_text = excluded.query_text, created_at = excluded.created_at",
+            (str(q.query_id), uid, q.text, 24 * age + 1),
+        )
+        await cur.executemany(
+            "insert into public.recommendations "
+            "(recommendation_id, query_id, game_id, rank, explanation) "
+            "values (%s, %s, %s, %s, %s) "
+            "on conflict (query_id, rank) do update set "
+            "game_id = excluded.game_id, explanation = excluded.explanation",
+            [
+                (str(uuid5(DEMO_NAMESPACE, f"hosted:recommendation:{q.text}:{rank}")),
+                 str(q.query_id), game_ids[r.steam_appid], rank, r.reason)
+                for rank, r in enumerate(q.recommendations, start=1)
+                if r.steam_appid in game_ids
+            ],
+        )
+        await cur.executemany(
+            # Found by (query, rank): a recommendation already there keeps its own id.
+            "insert into public.recommendation_feedback "
+            "(recommendation_id, user_id, feedback_type) "
+            "select r.recommendation_id, %s, %s::public.feedback_type "
+            "from public.recommendations r where r.query_id = %s and r.rank = %s "
+            "on conflict (recommendation_id, user_id) do update set "
+            "feedback_type = excluded.feedback_type",
+            [(uid, HOSTED_FEEDBACK_TYPE[vote], str(q.query_id), rank) for rank, vote in q.votes],
+        )
+
+    titles = [*DEMO_LIBRARY, *(r for q in DEMO_QUERIES for r in q.recommendations)]
+    return [t.title for t in titles if t.steam_appid not in game_ids]
+
+
+async def summarise_hosted_demo_account(cur: Any, user_id: UUID) -> SeedSummary:
+    """The same counts as summarise_demo_account, on the hosted shape."""
+    await cur.execute(
+        "select "
+        "(select count(*) from public.platform_accounts where user_id = %(u)s), "
+        "(select count(*) from public.owned_games where user_id = %(u)s), "
+        # Hosted owned_games.game_id is not null, so every row is linked.
+        "(select count(*) from public.owned_games where user_id = %(u)s), "
+        "(select count(*) from public.queries where user_id = %(u)s), "
+        "(select count(*) from public.recommendations r "
+        " join public.queries q on q.query_id = r.query_id where q.user_id = %(u)s), "
+        "(select count(*) from public.recommendation_feedback where user_id = %(u)s)",
+        {"u": str(user_id)},
+    )
+    return SeedSummary(*await cur.fetchone())
+
+
+async def run_hosted(conn: Any, cur: Any, args: argparse.Namespace, user_id: UUID) -> int:
+    if not await hosted_user_exists(cur, user_id):
+        print(f"seed_demo: there is no public.users row for DEV_USER_ID {user_id}. Sign the "
+              "demo account up in the web app once, then set DEV_USER_ID to its user id.")
+        return 2
+    if not args.check:
+        if args.reset:
+            await reset_hosted_demo_account(cur, user_id)
+        skipped = await seed_hosted_demo_account(cur, user_id)
+        await conn.commit()
+        if skipped:
+            print("seed_demo: not in the hosted catalogue, so left out: " + ", ".join(skipped))
+    summary = await summarise_hosted_demo_account(cur, user_id)
+    print(f"seed_demo: hosted account {user_id}: {summary}")
+    missing = missing_rows(summary)
+    if missing:
+        print("seed_demo: demo account is incomplete: " + "; ".join(missing))
+        return 1
+    return 0
+
+
 def missing_rows(actual: SeedSummary, expected: SeedSummary = EXPECTED) -> list[str]:
     """Human-readable lines for every count below what the seed writes."""
     return [
@@ -343,10 +488,18 @@ async def run(args: argparse.Namespace) -> int:
 
     async with connection() as conn:
         async with conn.cursor() as cur:
-            if await is_hosted_schema(cur):
-                print("seed_demo: this database has the hosted Supabase schema. The demo "
-                      "seed targets the local 0001_init.sql slice; see docs/RUNBOOK.md.")
+            hosted = await is_hosted_schema(cur)
+            if hosted and not args.hosted:
+                print("seed_demo: this database has the hosted Supabase schema. The default "
+                      "seed targets the local 0001_init.sql slice; to reset the hosted demo "
+                      "account, rerun with --hosted (docs/RUNBOOK.md).")
                 return 2
+            if args.hosted and not hosted:
+                print("seed_demo: --hosted was given, but this database has the local "
+                      "0001_init.sql schema. Drop --hosted to seed it.")
+                return 2
+            if hosted:
+                return await run_hosted(conn, cur, args, user_id)
 
             if not args.check:
                 applied = await apply_migrations(cur)
@@ -383,6 +536,9 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
                       help="delete the demo account's rows before seeding")
     mode.add_argument("--check", action="store_true",
                       help="write nothing; exit 1 unless the demo account is complete")
+    parser.add_argument("--hosted", action="store_true",
+                        help="the database is the hosted Supabase demo: touch only the demo "
+                             "account's rows, never the schema or catalogue (TM11-22)")
     return parser.parse_args(argv)
 
 
