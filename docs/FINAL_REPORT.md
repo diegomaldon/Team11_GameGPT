@@ -1,0 +1,185 @@
+# GameGPT final report (TM11-93)
+
+CIS454 Team 11: Diego Maldonado, Fred Joseph, Maceo Morgan, Noah Merhai.
+
+GameGPT recommends games a player doesn't own yet. The player links Steam or Xbox, or
+imports a library by hand or by CSV, then describes what they want in plain words
+("a cozy farming game to play with friends"). The app answers with three ranked picks,
+each with a reason, where to buy it, and a way to give feedback.
+
+Every number below comes from Jira (project TM11) or the repo on 2026-12-02. Sprint 12
+is still running, so its rows will change before submission.
+
+## Contents
+
+- [Architecture](#architecture)
+- [Requirement traceability](#requirement-traceability)
+- [Sprint metrics](#sprint-metrics)
+- [Lessons learned](#lessons-learned)
+- [Member sections](#member-sections)
+- [Team review](#team-review)
+
+## Architecture
+
+The full design is in [ARCHITECTURE.md](ARCHITECTURE.md). In short:
+
+- **Web:** Next.js (App Router) and Tailwind in `web/`. Supabase Auth handles sign-in
+  (email and Google), and the browser sends the access token to the API.
+- **API:** FastAPI in `api/`. Each block in the CIS453 SysML structure diagram is one
+  service class with the same name: `EmbeddingService`, `VectorStore`, `LLMService`,
+  `DeduplicationService`, `RAGPipeline` and `LibrarySyncService`.
+- **Data:** Supabase Postgres with pgvector. Row-level security covers every
+  user-scoped table, and the catalogue holds one embedding per game.
+- **Recommend path:** parse the query, embed it with a local Hugging Face model,
+  retrieve similar games (vector plus metadata), drop the games the user owns, then
+  have the LLM (Gemini, then Claude, then a deterministic fallback) rank three and
+  explain each one. Each stage is timed and sent back as a `Server-Timing` header.
+- **Delivery:** GitHub Actions runs lint, typecheck, unit tests, API tests,
+  seeded-database tests and a coverage gate on every PR. `main` needs one
+  approval and an up-to-date branch. Vercel builds the web app from every PR and
+  every push to `main`. The API's Render service is configured but not provisioned,
+  so the hosted web app shows fixture data; the full demo runs locally from
+  [RUNBOOK.md](RUNBOOK.md).
+
+## Requirement traceability
+
+Built from the `REQ` part of each Jira label (for example `quality_performance_REQ040`).
+A story can trace to more than one requirement. Sprint EC was the extra-credit sprint
+between 11 and 12.
+
+| Requirement | What it asks for | Stories (sprint) | Status |
+|---|---|---|---|
+| REQ001 | Email and password account, kept signed in | TM11-24 (S1), TM11-27 (S2) | Met |
+| REQ002 | Google sign-in | TM11-26 (S2), TM11-27 (S2) | Met |
+| REQ003 | Manage and disconnect linked platforms | TM11-52 (S5), TM11-61 (S8) | Met |
+| REQ004 | Manual and CSV library import | TM11-54 (S5), TM11-55 (S5) | Met |
+| REQ005 | Delete the account and all its data | TM11-31 (S3) | Met |
+| REQ006 | Import progress and library refresh | TM11-49 (S4), TM11-60 (S8) | Met |
+| REQ007 | Never recommend a game the user owns | TM11-48 (S4), TM11-57 (S7), TM11-58 (S7), TM11-59 (S7), TM11-66 (S9) | Met |
+| REQ008 | Platform availability and ownership badges | TM11-36 (S3), TM11-58 (S7), TM11-80 (EC) | Met |
+| REQ009 | Game detail view | TM11-78 (S11), TM11-79 (EC) | Met |
+| REQ010 | Steam account link and library sync | TM11-44 (S3), TM11-45 (S3), TM11-46 (S4), TM11-47 (S4), TM11-48 (S4), TM11-50 (S4) | Met |
+| REQ011 | Natural-language search over the catalogue | TM11-34 (S3), TM11-38 (S6), TM11-42 (S7), TM11-62 (S8), TM11-65 (S9), TM11-74 (S10) | Met |
+| REQ012 | Where-to-buy links | TM11-37 (S4), TM11-81 (EC) | Met |
+| REQ014 | Xbox account link and library import | TM11-50 (S4), TM11-53 (S5), TM11-56 (S6) | Met |
+| REQ015 | 3 to 5 ranked picks, each explained | TM11-65 (S9), TM11-69 (S10), TM11-70 (S10), TM11-71 (S10), TM11-75 (S11) | Met |
+| REQ016 | Feedback on a recommendation | TM11-82 (EC), TM11-83 (EC) | Met |
+| REQ037 | Profile and past recommendations | TM11-29 (S2), TM11-64 (S8), TM11-84 (EC), TM11-85 (S12) *in progress*, TM11-87 (S12) *in progress* | Met; Sprint 12 work open |
+| REQ038 | Store queries, results and feedback for reuse | TM11-17 (S1), TM11-64 (S8), TM11-86 (S12) *in progress* | Met; Sprint 12 work open |
+| REQ039 | Deployed, responsive web app | TM11-19 (S1), TM11-23 (S1), TM11-25 (S2) | Partly met: the web app is live at https://team11-gamegpt.vercel.app and responsive (TM11-25, `web/e2e/responsive.spec.ts`), but the API isn't hosted, so the live site shows sample data |
+| REQ040 | A recommendation within 10 seconds | TM11-68 (S9), TM11-72 (S11), TM11-73 (S11), TM11-77 (S11), TM11-90 (S12) *in progress*, TM11-182 (backlog) *to do* | Met at 1 and 5 users with the offline rank (p95 3.3 s); a real LLM rank adds its own time. At 10 users, 1 request in 20 fails: TM11-182 |
+| REQ041 | Security and privacy of user data | TM11-11 (S1), TM11-28 (S2), TM11-30 (S2), TM11-91 (S12), TM11-131 (S12) *in progress* | Partly met: the API trusts every caller until TM11-131 (#83) merges, and F1 (database grants) and F2 (three migrations missing on hosted) in the [security review](security-review.md) are fix-ready but not applied |
+
+Requirement numbers missing from this table have no labelled stories in Jira.
+
+## Sprint metrics
+
+Points are story-point estimates on stories and tasks (report subtasks carry none). Items
+and points include the sprint report and midterm stories, which carry points. The one
+rollover, TM11-133, is the Sprint 6 Report story, not product work.
+
+| Sprint | Items | Points committed | Points done | Rolled over | Hours logged |
+|---|---|---|---|---|---|
+| 1 | 9 | 32 | 32 | 0 | 18.5 |
+| 2 | 9 | 29 | 29 | 0 | 29.0 |
+| 3 | 7 | 27 | 27 | 0 | 25.4 |
+| 4 | 8 | 27 | 27 | 0 | 23.3 |
+| 5 | 8 | 27 | 26 | 1 (TM11-133, 1 pt) | 34.5 |
+| 6 | 11 | 29 | 29 | 0 | 29.5 |
+| 7 | 7 | 25 | 25 | 0 | 28.5 |
+| 8 | 7 | 26 | 26 | 0 | 44.8 |
+| 9 | 6 | 25 | 25 | 0 | 24.5 |
+| 10 | 6 | 21 | 21 | 0 | 24.8 |
+| 11 | 8 | 24 | 24 | 0 | 32.5 |
+| EC | 7 | 22 | 22 | 0 | 24.0 |
+| 12 | 18 | 66 | 16 so far | in progress | 28.8 so far |
+
+- **Velocity:** 313 points done over Sprints 1 to 11 and EC, an average of 26 per sprint.
+  Sprint 12 is a 66-point push before the presentation.
+- **Predictability:** every sprint before 12 finished what it committed, except the
+  1-point Sprint 6 Report story, which moved from Sprint 5 to 6.
+- **Hours:** 339.2 hours logged in Jira over Sprints 1 to 11 and EC, an average of 28.3
+  per sprint, and 28.8 so far in Sprint 12 (counted Dec 2):
+
+  | Member | Sprints 1–11 and EC | Sprint 12 so far | Total |
+  |---|---|---|---|
+  | Diego Maldonado | 77.5 | 14.8 | 92.3 |
+  | Fred Joseph | 95.0 | 0.0 | 95.0 |
+  | Maceo Morgan | 70.8 | 4.0 | 74.8 |
+  | Noah Merhai | 95.9 | 10.0 | 105.9 |
+  | **Team** | **339.2** | **28.8** | **368.0** |
+
+- **Delivery:** 79 merged pull requests and 300 commits on `main`.
+- **Tests:** CI on `main` runs 1,191 API tests (1,118 offline and 73 against a seeded
+  Postgres) and 697 web tests. It fails a PR when API coverage drops under 90% (92.4%
+  on `main`) or when the PR's new code is under 80% covered (TM11-98).
+- **Latency (REQ040):** in the TM11-90 load test, with the offline rank, p95 end to
+  end was 3.2 s at 1 user and 3.3 s at 5. At 10 users, 1 request in 20 failed on
+  database connections
+  ([OBSERVABILITY.md](OBSERVABILITY.md#load-test--tm11-90)).
+
+## Lessons learned
+
+These are team-level. Each member's own lessons are in their section.
+
+- **Small tickets with real acceptance criteria made reviews fast.** One ticket, one
+  PR, with the ACs checked off in the PR body, let a reviewer answer "is it done?"
+  without a meeting.
+- **Merging is a queue.** With strict up-to-date checks, every merge sends the other
+  open PRs back through CI. Merging four PRs back to back in Sprint 12 meant four
+  rounds of branch updates and CI runs. Merging as soon as a PR is approved, not at
+  the end of the sprint, keeps that short.
+- **Measure under load, not only one request at a time.** TM11-68 timed each stage and
+  everything looked fast. Only the load test showed the connection limit.
+- **Schedule security debt early.** Every route on `main` still acts as one demo user
+  until TM11-131 (#83) merges. The gap was filed in Sprint 5 but kept losing to feature
+  work.
+- **Keep one schema.** The local and hosted schemas named the games key differently
+  (`id` and `game_id`), and that only showed up late, in a review.
+
+## Member sections
+
+Each member owns and writes their own section.
+
+### Diego Maldonado
+
+**Owned:** CI (TM11-18), email and Google sign-in and sessions (TM11-24, 26, 27),
+account deletion (TM11-31), the Steam owned-games client and library view (TM11-46,
+50), CSV import (TM11-55), batch embeddings and search filters (TM11-39, 43),
+deduplication tests (TM11-59), library refresh (TM11-60), query history (TM11-64),
+per-stage latency (TM11-68), the hallucination guard (TM11-71), loading and error
+states (TM11-76, 77), ownership badges and purchase links (TM11-80, 81), and in
+Sprint 12 JWT verification (TM11-131), the load test (TM11-90) and this report.
+Scrum master for Sprint 12.
+
+**Went well:** writing tests first kept the bigger changes safe to merge. TM11-131
+touched every user route and passes the whole suite in review. Pulling the
+CIS453 rainy-day scenarios straight into TM11-77 gave the error states copy that
+matched the design.
+
+**Would change:** I'd have pushed TM11-131 into an earlier sprint instead of letting
+it wait behind features, and I'd have run a load test as soon as recommend worked
+end to end, not in the last week.
+
+### Fred Joseph
+
+*To be written by Fred.*
+
+### Maceo Morgan
+
+*To be written by Maceo.*
+
+### Noah Merhai
+
+*To be written by Noah.*
+
+## Team review
+
+Each member checks the whole report, then adds their name and the date here.
+
+| Team member | Reviewed | Date |
+|---|---|---|
+| Diego Maldonado | | |
+| Fred Joseph | | |
+| Maceo Morgan | | |
+| Noah Merhai | | |
