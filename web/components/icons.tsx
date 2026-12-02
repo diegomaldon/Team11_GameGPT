@@ -82,6 +82,16 @@ export function Library(props: IconProps) {
     </svg>
   );
 }
+// A clock turning back, for History in the header pill (TM11-84).
+export function History(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+}
 // Settings in the header pill (TM11-142).
 export function Sliders(props: IconProps) {
   return (

@@ -35,6 +35,7 @@ const PUBLIC_PAGES = [
 const APP_PAGES = [
   { name: "discover", path: "/", heading: /Describe a vibe/ },
   { name: "library", path: "/library", heading: /Your library/ },
+  { name: "history", path: "/history", heading: /^History$/ }, // TM11-84
   { name: "settings", path: "/settings", heading: /^Settings$/ },
 ] as const;
 
