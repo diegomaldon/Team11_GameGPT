@@ -1,0 +1,101 @@
+name: Catalogue refresh
+
+# TM11-100. Weekly incremental refresh of the hosted catalogue: re-check the
+# stalest Steam games, add new ones from SteamSpy's top ranking, and re-embed
+# only what changed. See docs/RUNBOOK.md, Scheduled catalogue refresh.
+#
+# Needs the repository secret CATALOGUE_DATABASE_URL: the Supabase Session pooler
+# URI with a role that can write public.games (the service role connection).
+# Until it's set, every run stops at the first step with a warning, not a failure.
+
+on:
+  schedule:
+    # Mondays 07:00 UTC, which is 02:00 or 03:00 in New York: the quietest hour.
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Stalest catalogue games to re-check
+        default: '100'
+      new:
+        description: New games to add at most
+        default: '25'
+      skip_embed:
+        description: Update data only, no re-embedding
+        type: boolean
+        default: false
+
+# One refresh at a time; a second waits instead of racing the first. The script
+# also takes a Postgres advisory lock, which covers a run started by hand.
+concurrency:
+  group: catalogue-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    name: Refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.CATALOGUE_DATABASE_URL }}
+      # Give way to user traffic: wait at most 5 s for a lock, and no statement
+      # longer than 60 s, on every connection the job opens (libpq reads PGOPTIONS).
+      PGOPTIONS: -c lock_timeout=5s -c statement_timeout=60s
+    steps:
+      - name: Check the database secret is set
+        id: secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::warning::CATALOGUE_DATABASE_URL is not set, so there is nothing to refresh. See docs/RUNBOOK.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secret.outputs.ok == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.secret.outputs.ok == 'true'
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install
+        if: steps.secret.outputs.ok == 'true'
+        # CPU-only torch first, so sentence-transformers doesn't pull the CUDA build.
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r api/requirements.txt
+
+      - name: Refresh
+        if: steps.secret.outputs.ok == 'true'
+        run: |
+          python scripts/refresh_catalogue.py \
+            --batch "${{ inputs.batch || '100' }}" \
+            --new "${{ inputs.new || '25' }}" \
+            --trigger "${{ github.event_name }}" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            ${{ inputs.skip_embed && '--skip-embed' || '' }}
+
+      - name: Recent runs
+        if: always() && steps.secret.outputs.ok == 'true'
+        run: |
+          {
+            echo '### Recent runs (public.catalogue_refresh_runs)'
+            echo '```'
+            python scripts/refresh_catalogue.py --history 5
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the ingest report
+        if: always() && steps.secret.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalogue-refresh
+          path: artifacts/ingestion/refresh-*
+          retention-days: 30
+          if-no-files-found: ignore

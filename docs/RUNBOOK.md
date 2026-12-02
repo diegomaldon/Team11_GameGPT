@@ -84,6 +84,7 @@ Set `NEXT_PUBLIC_API_URL` if the API isn't on `http://localhost:8000`.
 | `scripts/steam_catalogue.py` | Grows the hosted catalogue to 1000 games from Steam's most-owned ranking ([TM11-159](#growing-the-hosted-catalogue-to-1000-games-tm11-159)) | Cached; the load is idempotent |
 | `scripts/verify_catalogue.py` | Read-only check of the hosted catalogue: size, duplicates, embeddings, benchmark titles | Read-only |
 | `scripts/embed_games.py` | Embeds each game's document ([template](embedding-documents.md)) → `embedding` column | Only embeds `NULL` rows; `--all` re-embeds everything |
+| `scripts/refresh_catalogue.py` | Weekly incremental refresh: re-checks the stalest Steam games, adds new ranked ones, re-embeds only what changed ([TM11-100](#scheduled-catalogue-refresh-tm11-100)) | Upserts skip identical rows; one run at a time |
 | `scripts/embed_catalogue.py` | Embeds the Supabase catalogue into `game_embeddings` in batches (TM11-39) | Only games with no vector from the model; `--all` re-embeds everything |
 | `scripts/seed_demo.py` | Local schema, the fixture catalogue, and the demo account: linked Steam account, 7-game library, 3 queries with recommendations, 5 votes (TM11-88). `--hosted` resets only the hosted demo account ([TM11-22](#resetting-the-demo-account-tm11-22)) | Fixed keys and upserts; `--reset` wipes the account first, `--check` only verifies |
 | `supabase/seed.sql` | 5 `owned_games` for the dev user (superseded by `seed_demo.py`) | `ON CONFLICT DO NOTHING` |
@@ -303,6 +304,54 @@ Without an LLM key, rank times the offline fallback. For deployed numbers, run t
 weekly check over the Render logs (`python scripts/latency_report.py render-logs.txt`).
 [OBSERVABILITY.md](OBSERVABILITY.md#recommend-latency-by-stage--tm11-68) has the
 budgets and what to do with the result.
+
+---
+
+### Scheduled catalogue refresh (TM11-100)
+
+`.github/workflows/catalogue-refresh.yml` runs `scripts/refresh_catalogue.py` every
+Monday at 07:00 UTC (02:00 or 03:00 in New York). You can also start it by hand from
+Actions → Catalogue refresh → **Run workflow**, with your own batch sizes. Each run:
+
+1. **Picks** the 100 stalest Steam games, by `games.metadata_checked_at` with the oldest
+   first, and up to 25 games from SteamSpy's top-100 ranking that aren't in the catalogue
+   yet. Seed-fixture games are never refreshed, because their text is curated.
+2. **Fetches** each one from Steam and SteamSpy, paced the way `steam_catalogue.py` is.
+   That's about 3 s a game, so roughly 6 minutes for the default batch.
+3. **Upserts** them through `ingest_games.py`. An identical row is left untouched, so only
+   real changes count as updates. A game Steam no longer lists as a game is counted as
+   **gone** and left in place.
+4. **Re-embeds** with `EmbeddingPipeline`. It skips every game whose document still hashes
+   the same, so only new and changed games get a new vector.
+5. **Records** the run in `public.catalogue_refresh_runs`: status, the trigger, and how
+   many games were checked, new, inserted, updated, unchanged, gone or failed, plus how
+   many were embedded.
+
+**Run history:**
+- the job's summary has this run's counts and the last 5 runs
+- `python scripts/refresh_catalogue.py --history` prints the same, read-only
+- you can also query the table in the Supabase SQL Editor
+
+**Safe alongside user traffic:**
+- Only one run at a time: the workflow has a concurrency group, and the script takes a
+  Postgres advisory lock, which covers runs started by hand too.
+- A run never touches more than the batch.
+- Every write is a short upsert, committed in batches.
+- `PGOPTIONS` caps lock waits at 5 s and statements at 60 s, so the job fails rather
+  than block a user's query.
+
+**Setup, once:**
+1. Run `supabase/migrations/20261202120000_catalogue_refresh_runs.sql` in the Supabase
+   SQL Editor.
+2. Add the repository secret `CATALOGUE_DATABASE_URL`: the Session pooler URI for a
+   role that can write `public.games`. Until it's set, the scheduled run stops at its
+   first step with a warning, not a failure.
+
+By hand: `python scripts/refresh_catalogue.py [--batch N] [--new N] [--skip-embed]`.
+Exit codes:
+- 0: the run succeeded, or another run holds the lock
+- 1: the run failed (still recorded)
+- 2: no `DATABASE_URL`
 
 ---
 

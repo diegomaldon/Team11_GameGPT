@@ -3,6 +3,9 @@
 Known, accepted risks. Each entry says what the issue is, why it is still here, and what
 would fix it. Raised at the E8 security review.
 
+The final review (TM11-91), with its findings and how to rerun it, is in
+[security-review.md](security-review.md).
+
 ---
 
 ## User enumeration via the duplicate-email path (E2, REQ001)
