@@ -25,7 +25,12 @@ and editions. The player ruled the first ones out, and a game they named
 count it as a hit either. Its series goes with it (TM11-160): "I finished
 Hades" is not answered with Hades II.
 
-Deterministic: the same query and catalogue give the same list. Ties break on
+When the player has left feedback, their FeedbackProfile (TM11-86) adds a
+bounded adjustment to each score, so games like the ones they wishlisted rise
+and games like the ones they weren't interested in sink. The cut to `k` comes
+after, so a game just outside it can move in. See feedback_weighting.py.
+
+Deterministic: the same query, catalogue and feedback give the same list. Ties break on
 similarity, then title, then game_id, never on the order the database
 returned rows in. The weights and pool size are tuned against the TM11-63
 benchmark by scripts/eval_hybrid_retrieval.py; the numbers behind the defaults
@@ -40,6 +45,7 @@ from typing import Iterable, Sequence
 from uuid import UUID
 
 from api.models import GameCandidate
+from api.services.feedback_weighting import EMPTY_PROFILE, FeedbackProfile
 from api.services.query_parser import ParsedQuery
 from api.services.vector_store import SearchFilters, VectorStore
 
@@ -66,6 +72,7 @@ class ScoredCandidate:
     candidate: GameCandidate
     score: float
     match: float  # 0..1, share of the query's signal kinds this game meets
+    feedback: float = 0.0  # what the user's feedback profile added (TM11-86)
 
 
 def _lower(values: Iterable[str]) -> set[str]:
@@ -105,6 +112,7 @@ def merge_and_score(
     legs: Sequence[Sequence[GameCandidate]],
     parsed: ParsedQuery,
     weights: RetrievalWeights = RetrievalWeights(),
+    profile: FeedbackProfile = EMPTY_PROFILE,
 ) -> list[ScoredCandidate]:
     """One list from every search's results, best first. Pure and deterministic."""
     by_id: dict[UUID, GameCandidate] = {}
@@ -127,7 +135,8 @@ def merge_and_score(
             match = 0.0
         else:
             score = (weights.semantic * similarity + weights.metadata * match) / total
-        scored.append(ScoredCandidate(c, round(score, 6), match))
+        feedback = round(profile.adjustment(c.genres, c.tags), 6)
+        scored.append(ScoredCandidate(c, round(score + feedback, 6), match, feedback))
 
     scored.sort(key=lambda s: (
         -s.score, -(s.candidate.similarity or 0.0), s.candidate.title, str(s.candidate.game_id),
@@ -162,8 +171,12 @@ class HybridRetriever:
 
     async def retrieve(
         self, embedding: list[float], parsed: ParsedQuery, k: int,
+        profile: FeedbackProfile = EMPTY_PROFILE,
     ) -> list[GameCandidate]:
-        """The `k` best candidates for the query, merged from both searches."""
+        """The `k` best candidates for the query, merged from both searches.
+
+        `profile` is the user's feedback (TM11-86); the default changes nothing.
+        """
         pool = max(self.pool_size, k)
         searches = [self.vector_store.top_k(embedding, k=pool)]
         filters = metadata_filters(parsed)
@@ -172,4 +185,4 @@ class HybridRetriever:
         # Concurrent: each search opens its own connection, so the second one
         # costs no extra wall time.
         legs = await asyncio.gather(*searches)
-        return [s.candidate for s in merge_and_score(legs, parsed, self.weights)[:k]]
+        return [s.candidate for s in merge_and_score(legs, parsed, self.weights, profile)[:k]]

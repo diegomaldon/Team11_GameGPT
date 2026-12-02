@@ -21,6 +21,11 @@ still gets results: the top unowned games in retrieval order, with a
 `ranking_degraded` notice saying they weren't ranked. A provider hiccup never
 fails the recommend call.
 
+The user's feedback profile (TM11-86, REQ038) is passed to both retrieval
+passes, so what they marked Not interested or Wishlisted shifts which
+candidates reach the LLM. The router loads it, because the recommend cache
+keys on it too; without one, retrieval scores exactly as before.
+
 Each stage is timed (TM11-68, REQ040) and logged as one `recommend.timings` line,
 including when a stage fails, so the line shows how far the request got. A
 refill adds to the retrieve and filter times rather than replacing them.
@@ -36,6 +41,7 @@ from api.models import GameCandidate, Recommendation, RecommendNotice
 from api.observability.stage_timings import TIMING_LOG_MESSAGE, StageTimings
 from api.services.deduplication import DeduplicationService
 from api.services.embedding import EmbeddingService
+from api.services.feedback_weighting import EMPTY_PROFILE, FeedbackProfile
 from api.services.hybrid_retrieval import HybridRetriever
 from api.services.llm import LLMService, RankOutcome
 from api.services.query_parser import ParsedQuery, QueryParser
@@ -110,9 +116,17 @@ class RAGPipeline:
         return outcome.recommendations
 
     async def recommend_outcome(
-        self, user_id: UUID, query: str, *, timings: StageTimings | None = None
+        self,
+        user_id: UUID,
+        query: str,
+        *,
+        timings: StageTimings | None = None,
+        profile: FeedbackProfile = EMPTY_PROFILE,
     ) -> RecommendOutcome:
-        """recommend(), plus the notice the client shows when every match is owned."""
+        """recommend(), plus the notice the client shows when every match is owned.
+
+        `profile` is the user's feedback (TM11-86), applied to every retrieval pass.
+        """
         timings = timings or StageTimings()
         try:
             with timings.stage("parse"):
@@ -120,12 +134,16 @@ class RAGPipeline:
             with timings.stage("embed"):
                 embedding = await self.embedding.embed_query(query)
             with timings.stage("retrieve"):
-                candidates = await self.retriever.retrieve(embedding, parsed, k=self.k)
+                candidates = await self.retriever.retrieve(
+                    embedding, parsed, k=self.k, profile=profile
+                )
             with timings.stage("filter"):
                 unowned = await self.deduplication.filter_owned(user_id, candidates)
 
             if len(unowned) < self.n and self.refill_k > self.k:
-                unowned = await self._refill(user_id, embedding, parsed, candidates, unowned, timings)
+                unowned = await self._refill(
+                    user_id, embedding, parsed, candidates, unowned, timings, profile
+                )
 
             if not unowned:
                 log.info(
@@ -160,6 +178,7 @@ class RAGPipeline:
         checked: list[GameCandidate],
         unowned: list[GameCandidate],
         timings: StageTimings,
+        profile: FeedbackProfile = EMPTY_PROFILE,
     ) -> list[GameCandidate]:
         """The first pass's unowned games, then the unowned ones a deeper search adds.
 
@@ -167,7 +186,9 @@ class RAGPipeline:
         so only the new ones cost an ownership lookup.
         """
         with timings.stage("retrieve"):
-            deeper = await self.retriever.retrieve(embedding, parsed, k=self.refill_k)
+            deeper = await self.retriever.retrieve(
+                embedding, parsed, k=self.refill_k, profile=profile
+            )
         checked_ids = {c.game_id for c in checked}
         new = [c for c in deeper if c.game_id not in checked_ids]
         with timings.stage("filter"):
