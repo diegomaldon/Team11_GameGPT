@@ -169,7 +169,8 @@ jobs:
             "psycopg[binary]==3.2.3" \
             tenacity==9.0.0 \
             pytest==8.3.4 \
-            pytest-asyncio==0.25.2 \n            pytest-cov==6.0.0
+            pytest-asyncio==0.25.2 \
+            pytest-cov==6.0.0
 
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
@@ -409,7 +410,8 @@ jobs:
             "psycopg[binary]==3.2.3" \
             tenacity==9.0.0 \
             pytest==8.3.4 \
-            pytest-asyncio==0.25.2 \n            pytest-cov==6.0.0
+            pytest-asyncio==0.25.2 \
+            pytest-cov==6.0.0
 
       - name: Seed schema, catalogue and demo account
         run: python scripts/seed_demo.py
@@ -495,10 +497,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           BASE="origin/${{ github.base_ref }}"
-          diff-cover coverage.xml --compare-branch="$BASE" --fail-under=80             --markdown-report diff-api.md
+          diff-cover coverage.xml --compare-branch="$BASE" --fail-under=80 \
+            --markdown-report diff-api.md
           # Vitest writes paths relative to web/; git's diff is relative to the repo root.
           sed 's#^SF:#SF:web/#' web/coverage/lcov.info > lcov-root.info
-          diff-cover lcov-root.info --compare-branch="$BASE" --fail-under=80             --markdown-report diff-web.md
+          diff-cover lcov-root.info --compare-branch="$BASE" --fail-under=80 \
+            --markdown-report diff-web.md
 
       - name: New-code report
         if: always() && github.event_name == 'pull_request'
