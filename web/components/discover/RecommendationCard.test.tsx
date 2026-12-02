@@ -37,7 +37,13 @@ const BARE: Recommendation = {
 };
 
 function renderCard(rec: Recommendation, overrides = {}) {
-  const props = { rec, index: 0, onVote: vi.fn(), onOpen: vi.fn(), ...overrides };
+  const props = {
+    rec,
+    index: 0,
+    onFeedback: vi.fn(async () => undefined),
+    onOpen: vi.fn(),
+    ...overrides,
+  };
   render(
     <ul>
       <RecommendationCard {...props} />
@@ -74,21 +80,49 @@ describe("AC-01: ranked card with title, art, platforms and explanation", () => 
     expect(within(card()).getByText("1", { selector: "span[aria-hidden]" })).toBeTruthy();
   });
 
-  it("keeps the Steam link and the vote buttons", async () => {
-    const user = userEvent.setup();
-    const { onVote } = renderCard(HADES);
+  it("keeps the Steam link", () => {
+    renderCard(HADES);
     expect(
       within(card()).getByRole("link", { name: /view on steam/i }).getAttribute("href"),
     ).toBe("https://store.steampowered.com/app/1145360");
-    await user.click(within(card()).getByRole("button", { name: "Thumbs up Hades" }));
-    expect(onVote).toHaveBeenCalledWith(HADES, "up");
+  });
+});
+
+// TM11-82: the feedback actions replace the thumbs.
+describe("TM11-82: feedback on the pick", () => {
+  it("has the three feedback actions and no thumbs", () => {
+    renderCard(HADES);
+    const group = within(card()).getByRole("group", { name: "Feedback on Hades" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Not interested",
+      "Already played",
+      "Add to wishlist",
+    ]);
+    expect(within(card()).queryByRole("button", { name: /thumbs/i })).toBeNull();
   });
 
-  it("shows the active vote", () => {
-    renderCard(HADES, { vote: "down" });
-    expect(
-      within(card()).getByRole("button", { name: "Thumbs down Hades" }).getAttribute("aria-pressed"),
-    ).toBe("true");
+  it("saves the feedback for this pick, with the comment", async () => {
+    const user = userEvent.setup();
+    const { onFeedback } = renderCard(HADES);
+    await user.click(within(card()).getByRole("button", { name: "Add to wishlist" }));
+    await user.type(within(card()).getByRole("textbox"), "soon");
+    await user.click(within(card()).getByRole("button", { name: "Save: Add to wishlist" }));
+    expect(onFeedback).toHaveBeenCalledWith(HADES, "WISHLISTED", "soon");
+  });
+
+  it("shows the confirmation instead of the actions once saved", () => {
+    renderCard(HADES, {
+      feedback: {
+        query_id: "q-1",
+        rank: 1,
+        feedback_type: "ALREADY_PLAYED",
+        comment: null,
+        created_at: "2026-12-01T12:00:00Z",
+        duplicate: false,
+      },
+    });
+    expect(within(card()).getByRole("status").textContent).toContain("Saved: Already played");
+    expect(within(card()).queryByRole("group", { name: "Feedback on Hades" })).toBeNull();
   });
 });
 
@@ -130,14 +164,17 @@ describe("AC-03: the card opens the detail panel", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
-  it("never opens it from a vote or the Steam link", async () => {
+  it("never opens it from the feedback or the Steam link", async () => {
     const user = userEvent.setup();
-    const { onOpen, onVote } = renderCard(HADES);
+    const { onOpen } = renderCard(HADES);
 
-    await user.click(within(card()).getByRole("button", { name: "Thumbs up Hades" }));
+    await user.click(within(card()).getByRole("button", { name: "Already played" }));
+    const box = within(card()).getByRole("textbox", { name: "Add a comment (optional)" });
+    await user.click(box);
+    await user.click(within(card()).getByText("Add a comment (optional)"));
+    await user.click(within(card()).getByTestId("feedback-prompt"));
     within(card()).getByRole("link", { name: /view on steam/i }).click();
 
-    expect(onVote).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -174,10 +211,10 @@ describe("AC-04: renders correctly with no art or scores", () => {
     );
   });
 
-  it("drops the Steam link when there's no app id, but keeps the votes", () => {
+  it("drops the Steam link when there's no app id, but keeps the feedback", () => {
     renderCard(BARE);
     expect(within(card()).queryByRole("link")).toBeNull();
-    expect(within(card()).getByRole("button", { name: "Thumbs up Unknown Indie Gem" })).toBeTruthy();
+    expect(within(card()).getByRole("group", { name: "Feedback on Unknown Indie Gem" })).toBeTruthy();
   });
 
   it("still shows the explanation", () => {
