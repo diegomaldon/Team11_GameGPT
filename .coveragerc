@@ -1,0 +1,27 @@
+# Coverage for the API (TM11-98). Read by pytest-cov in CI's api-tests and db-seeded
+# jobs, and by the coverage job that combines them. Exclusions are explained in
+# docs/TESTING.md#coverage-gate-tm11-98; change both together.
+
+[run]
+source = api
+# Each pytest step appends to one data file per job, so a job's steps add up.
+parallel = false
+relative_files = true
+omit =
+    # The tests themselves.
+    api/tests/*
+    # `python -m api.run` starts uvicorn; it has no logic to test.
+    api/run.py
+
+[report]
+show_missing = true
+skip_covered = true
+precision = 1
+exclude_also =
+    if TYPE_CHECKING:
+    if __name__ == .__main__.:
+    raise NotImplementedError
+    \.\.\.$
+
+[xml]
+output = coverage.xml
