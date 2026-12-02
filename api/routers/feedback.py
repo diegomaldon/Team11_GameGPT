@@ -19,8 +19,9 @@ can always show the stored feedback without a second request:
                                  fails validation
   503  db_unavailable            the database write failed, logged with the cause
 
-The old thumbs `vote` is still read until TM11-82 replaces the buttons: down is
-NOT_INTERESTED; up is kept as a vote on the local schema only.
+The old thumbs `vote` is still read from older clients; the web app sends
+feedback_type since TM11-82. Down is NOT_INTERESTED; up is kept as a vote on the
+local schema only.
 """
 
 from __future__ import annotations
