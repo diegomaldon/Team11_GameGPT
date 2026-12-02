@@ -22,6 +22,9 @@ step per stage, so a failure names the stage it broke at:
 6. **Open a game's detail**: real `GET /api/games/{id}`
 7. **Leave feedback**: real `POST /api/feedback` stores it, then a repeat read
    shows exactly what the database holds
+8. **Find the search on History**: real `GET /api/history`; the newest entry
+   is this run's query with its picks. History doesn't show feedback yet, so
+   step 7's read-back is what checks the stored feedback.
 
 ### What's stubbed, and why
 
@@ -45,6 +48,13 @@ demo account, not the newly registered user.
 
 ### Run it locally
 
+**Throwaway database only.** Every run adds a query, its recommendations and a
+feedback row to `DEV_USER_ID`'s account. The config refuses a `DATABASE_URL`
+that isn't `localhost`, so it can't be pointed at the hosted project by
+mistake. Use a container you can delete, as below.
+
+macOS / Linux:
+
 ```
 docker run -d --rm --name gamegpt-e2e -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=gamegpt \
   -p 55432:5432 pgvector/pgvector:pg16
@@ -54,8 +64,26 @@ cd web
 E2E_PYTHON=../.venv/bin/python npm run test:e2e:critical
 ```
 
+Windows (PowerShell):
+
+```powershell
+docker run -d --rm --name gamegpt-e2e -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=gamegpt `
+  -p 55432:5432 pgvector/pgvector:pg16
+$env:DATABASE_URL = "postgresql://postgres:postgres@localhost:55432/gamegpt"
+$env:EMBEDDING_STUB = "1"
+python scripts/seed_demo.py; python scripts/embed_games.py
+cd web
+$env:E2E_PYTHON = "..\.venv\Scripts\python.exe"; npm run test:e2e:critical
+```
+
 It starts its own API on port 8100 and Next on 3100, so dev servers on 8000 and
-3000 are left alone.
+3000 are left alone. The npm scripts use `cross-env`, so `npm run
+test:e2e:quarantine` works the same in cmd.exe, PowerShell and a POSIX shell.
+
+Reports go to sibling folders, so one suite can't wipe another's:
+`playwright-report/` (mocked), `playwright-report-critical/` and
+`playwright-report-quarantine/`. CI uploads all three as the
+`playwright-report` artifact.
 
 ## Quarantine
 
@@ -70,8 +98,13 @@ A normal run skips it (`grepInvert`). The quarantine step runs only tagged tests
 on every PR, with `continue-on-error`. It shows up in the job log and the report
 but can't block a merge. Remove the tag in the same PR as the fix.
 
-Flakiness is checked with `--repeat-each` and no retries. The critical config
-never retries, so a retry can't hide a flake.
+Flakiness is checked with `--repeat-each` and no retries. Retries never hide a
+flake:
+
+- the critical config has `retries: 0`;
+- the mocked suite retries twice in CI only to collect a trace, with
+  `failOnFlakyTests`, so a test that passes only on a retry fails the run;
+- the quarantine runs with `--retries=0`, so each quarantined test runs once.
 
 ### Currently quarantined
 

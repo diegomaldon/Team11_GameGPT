@@ -19,8 +19,8 @@ npm-debug.log*
 coverage/
 
 # Playwright — report, per-run outputs, screenshots, and local browser binaries.
-web/playwright-report/
-web/test-results/
+web/playwright-report*/
+web/test-results*/
 web/e2e/screens/
 /test-results/
 .playwright/
@@ -49,5 +49,5 @@ Thumbs.db
 # used to ignore all of web/e2e/, so library.spec.ts and linked-accounts.spec.ts
 # never reached the repo.
 web/e2e/screens/
-web/playwright-report/
-web/test-results/
+web/playwright-report*/
+web/test-results*/

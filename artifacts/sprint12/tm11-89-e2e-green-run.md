@@ -29,6 +29,7 @@
 | Run a query | real `POST /api/recommend` → 200; one card per result; no owned game recommended |
 | Open a game's detail | real `GET /api/games/{id}` → 200; dialog shows the title and genres |
 | Leave feedback | real `POST /api/feedback` → 201 "Not interested" with a comment; a repeat returns 200 with the stored type and comment |
+| Find it on History | real `GET /api/history` → 200; the newest entry is this run's query with its picks (added after the PR #86 review; rerun 5/5 green) |
 
 ## Quarantined (AC3)
 

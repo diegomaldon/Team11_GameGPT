@@ -3,7 +3,8 @@ import { test, expect, type Page, type Route, type Request } from "@playwright/t
 /**
  * TM11-89 — the critical demo path, end to end, in a real browser.
  *
- *   register → link Steam → sync the library → run a query → open a game's detail → leave feedback
+ *   register → link Steam → sync the library → run a query → open a game's detail →
+ *   leave feedback → find the search on History
  *
  * Real: the Next app, the FastAPI app and the seeded Postgres behind it. Every
  * /api/library, /api/recommend, /api/games and /api/feedback call reaches the real API
@@ -149,7 +150,7 @@ async function stubSteam(page: Page, table: Row[]) {
 const steamRow = (page: Page) =>
   page.getByRole("listitem").filter({ has: page.getByText("Steam", { exact: true }) });
 
-test("the demo path: register, link Steam, sync, query, open a game, leave feedback", async ({
+test("the demo path: register, link Steam, sync, query, open a game, leave feedback, history", async ({
   page,
   request,
 }) => {
@@ -194,11 +195,11 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
     // Linking starts the import; the API runs it against the seeded database.
     await expect(steamRow(page)).toContainText("Synced just now");
     expect(table[0].last_synced_at).not.toBeNull();
-    // Started (202) and finished on the real API, with games imported.
-    expect(syncJobs[0]?.status).toBe(202);
-    const last = syncJobs[syncJobs.length - 1];
-    expect(last).toMatchObject({ status: 200, state: "succeeded" });
-    expect(last.synced).toBeGreaterThan(0);
+    // Started (202) and finished on the real API, with games imported. Polled: the
+    // response handler that records the last poll can still be reading its body (PR #86).
+    await expect.poll(() => syncJobs[0]?.status).toBe(202);
+    await expect.poll(() => syncJobs.at(-1)).toMatchObject({ status: 200, state: "succeeded" });
+    expect(syncJobs.at(-1)!.synced).toBeGreaterThan(0);
   });
 
   let library: string[] = [];
@@ -271,6 +272,19 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
       comment: "not tonight",
       duplicate: true,
     });
+  });
+
+  await test.step("find the search on History", async () => {
+    // The feedback's 201 needed the saved recommendation row, so History already has it.
+    const loaded = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/api/history`));
+    await page.goto("/history");
+    expect((await loaded).status()).toBe(200);
+    const newest = page.getByTestId("history-entry").first();
+    await expect(newest).toContainText(QUERY);
+    const games = newest.getByRole("list", { name: `Games found for "${QUERY}"` });
+    for (const pick of picks) {
+      await expect(games.getByRole("button", { name: new RegExp(pick.title) })).toBeVisible();
+    }
   });
 
   expect(unexpected, "Supabase calls the spec doesn't answer").toEqual([]);

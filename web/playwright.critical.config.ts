@@ -10,7 +10,9 @@ import { defineConfig, devices } from "@playwright/test";
  * table (no Supabase project in CI), and Steam's OpenID page (needs a real Steam login).
  * See docs/E2E.md.
  *
- *   DATABASE_URL  required: the seeded database
+ *   DATABASE_URL  required: a throwaway seeded database on this machine. A run adds
+ *                 queries and feedback to DEV_USER_ID's account, so anything that isn't
+ *                 localhost is refused.
  *   E2E_PYTHON    the Python that has the API's requirements (default: python)
  *
  * The API runs keyless on purpose (stub embeddings, deterministic ranking, Steam's
@@ -34,11 +36,20 @@ if (!process.env.DATABASE_URL) {
       "(scripts/seed_demo.py, then scripts/embed_games.py). See docs/E2E.md.",
   );
 }
+const dbHost = new URL(process.env.DATABASE_URL).hostname;
+if (!["localhost", "127.0.0.1", "::1"].includes(dbHost)) {
+  throw new Error(
+    `Refusing to run the critical-path E2E against ${dbHost}: it writes to DEV_USER_ID's ` +
+      "account. Point DATABASE_URL at a throwaway local database. See docs/E2E.md.",
+  );
+}
 
 export default defineConfig({
   testDir: "./e2e/critical",
   testMatch: "**/*.spec.ts",
-  outputDir: "test-results/critical",
+  // Siblings of the mocked config's folders, never inside them: Playwright empties its
+  // own output folders at the start of a run, which wiped this report in CI (PR #86).
+  outputDir: "test-results-critical",
   // One story, in order, against one database.
   fullyParallel: false,
   workers: 1,
@@ -50,8 +61,8 @@ export default defineConfig({
   timeout: 120_000,
   expect: { timeout: 20_000 },
   reporter: [
-    ["html", { outputFolder: "playwright-report/critical", open: "never" }],
-    ["json", { outputFile: "test-results/critical/results.json" }],
+    ["html", { outputFolder: "playwright-report-critical", open: "never" }],
+    ["json", { outputFile: "test-results-critical/results.json" }],
     ["list"],
   ],
   use: {
@@ -79,6 +90,10 @@ export default defineConfig({
         STEAM_API_KEY: "",
         RAWG_API_KEY: "",
         SENTRY_DSN: "",
+        // TM11-131 (#83) turns JWT verification on when either is set, and the spec's
+        // session is fake. Empty keeps the API in dev mode, as _env() reads "" as unset.
+        SUPABASE_URL: "",
+        SUPABASE_JWT_SECRET: "",
       },
     },
     {

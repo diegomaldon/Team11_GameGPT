@@ -486,10 +486,13 @@ jobs:
       - name: Playwright — critical demo path (real API, seeded DB)
         run: npm run test:e2e:critical
 
+      # Runs even when the critical path failed, so both results are reported.
       - name: Playwright — mocked suite
+        if: success() || failure()
         run: npx playwright test --project=chrome
 
       - name: Playwright — quarantine (allowed to fail)
+        if: success() || failure()
         continue-on-error: true
         run: npm run test:e2e:quarantine -- --project=chrome
 
@@ -500,7 +503,9 @@ jobs:
           name: playwright-report
           path: |
             web/playwright-report/
-            web/test-results/critical/results.json
+            web/playwright-report-critical/
+            web/playwright-report-quarantine/
+            web/test-results-critical/results.json
           retention-days: 14
           if-no-files-found: ignore
 
