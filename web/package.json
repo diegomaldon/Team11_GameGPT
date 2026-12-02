@@ -10,6 +10,8 @@
     "typecheck": "npm run gen:api && tsc --noEmit",
     "test": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:critical": "playwright test -c playwright.critical.config.ts",
+    "test:e2e:quarantine": "E2E_QUARANTINE=1 playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
     "gen:api": "openapi-typescript ../openapi.json -o lib/api/schema.d.ts"

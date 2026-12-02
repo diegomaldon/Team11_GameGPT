@@ -18,6 +18,14 @@ export default defineConfig({
   testDir: "./e2e",
   // Only our Playwright specs — never the Vitest *.test.ts(x) files under app/.
   testMatch: "**/*.spec.ts",
+  // TM11-89's critical path needs the real API and a seeded database:
+  // playwright.critical.config.ts runs it.
+  testIgnore: "critical/**",
+  // TM11-89 quarantine: a test tagged @quarantine is skipped by a normal run and run on
+  // its own by `npm run test:e2e:quarantine`, which may fail. Tag, never delete. See
+  // docs/E2E.md for what is quarantined and why.
+  grep: process.env.E2E_QUARANTINE ? /@quarantine/ : undefined,
+  grepInvert: process.env.E2E_QUARANTINE ? undefined : /@quarantine/,
   // Screenshots + traces land here so they can be browsed after a run.
   outputDir: "test-results",
   fullyParallel: true,

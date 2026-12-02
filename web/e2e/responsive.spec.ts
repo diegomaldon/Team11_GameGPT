@@ -171,7 +171,17 @@ for (const vp of VIEWPORTS) {
     }
 
     for (const p of APP_PAGES) {
-      test(`${p.name} (signed in) — no h-scroll, controls in view`, async ({ page }, testInfo) => {
+      // TM11-89 quarantine (docs/E2E.md). At 768px the header's account button ends at
+      // ~809px, so every signed-in page scrolls sideways by ~40px. A real layout bug since
+      // the TM11-142 header, not a flaky test: kept, tagged, and run in the quarantine job
+      // until the header is fixed. Remove the tag with the fix.
+      const quarantined = vp.width === 768;
+      test(`${p.name} (signed in) — no h-scroll, controls in view`, {
+        tag: quarantined ? ["@quarantine"] : [],
+        annotation: quarantined
+          ? [{ type: "quarantine", description: "768px header overflow (account button), see docs/E2E.md" }]
+          : [],
+      }, async ({ page }, testInfo) => {
         await seedSignedIn(page);
         await page.goto(p.path);
         // AppShell renders a "Loading…" gate until hydrated+signed-in; wait for

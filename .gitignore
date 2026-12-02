@@ -45,6 +45,9 @@ Thumbs.db
 .vscode/
 .idea/
 
-web/e2e/
+# Screenshots the specs write. The specs themselves are tracked (TM11-89): this
+# used to ignore all of web/e2e/, so library.spec.ts and linked-accounts.spec.ts
+# never reached the repo.
+web/e2e/screens/
 web/playwright-report/
 web/test-results/
