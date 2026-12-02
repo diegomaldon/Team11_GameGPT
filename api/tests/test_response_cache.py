@@ -176,7 +176,7 @@ class CountingPipeline:
     def __init__(self, *args, **kwargs):
         pass
 
-    async def recommend_outcome(self, user_id, query, *, timings=None):
+    async def recommend_outcome(self, user_id, query, *, timings=None, profile=None):
         type(self).runs += 1
         return type(self).outcome
 

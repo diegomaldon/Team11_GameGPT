@@ -2,7 +2,9 @@
 
 Stores the player's feedback on one recommendation: a feedback_type
 (NOT_INTERESTED, ALREADY_PLAYED or WISHLISTED), an optional comment, and the
-database's created_at. Feedback is stored only; it does not affect ranking yet.
+database's created_at. The user's next recommend reads it back: TM11-86's
+feedback profile shifts retrieval toward what they wishlisted and away from
+what they weren't interested in (api/services/feedback_weighting.py).
 
 One feedback per recommendation, enforced by the database's unique key, and
 the first submission wins. A repeat (a double click, or a retry after a lost
