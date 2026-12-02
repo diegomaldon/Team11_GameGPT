@@ -341,7 +341,7 @@ jobs:
         run: |
           python -m unittest -v \
             test_catalogue_source test_steam_store test_steam_catalogue test_ingest_games \
-            test_ingestion_report test_purchase_links
+            test_ingestion_report test_purchase_links test_refresh_catalogue
 
       # TM11-59. REQ007 is absolute: an owned game is never recommended. Known
       # gaps are strict xfails for TM11-57, so a fix there fails CI until the

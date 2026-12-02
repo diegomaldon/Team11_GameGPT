@@ -14,8 +14,15 @@ import {
   recommend,
   recordGameView,
   REQUEST_TIMEOUT_CODE,
+  sendFeedback,
 } from "@/lib/api/client";
-import { fixtureGetGame, fixtureGetHistory, fixtureRecommend } from "@/lib/api/fixtures";
+import {
+  clearFixtureFeedback,
+  fixtureFeedback,
+  fixtureGetGame,
+  fixtureGetHistory,
+  fixtureRecommend,
+} from "@/lib/api/fixtures";
 import { EXAMPLE_PROMPTS, NO_RESULTS_MESSAGE } from "@/lib/discover/featured";
 import type { RecommendResponse } from "@/lib/api/types";
 import DiscoverPage from "./page";
@@ -51,6 +58,8 @@ beforeEach(() => {
   vi.mocked(recommend).mockImplementation(async (q) => fixtureRecommend(q));
   vi.mocked(getHistory).mockImplementation(async (limit) => fixtureGetHistory(limit));
   vi.mocked(getGame).mockImplementation(async (id) => fixtureGetGame(id));
+  clearFixtureFeedback();
+  vi.mocked(sendFeedback).mockImplementation(async (body) => fixtureFeedback(body));
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query === "(min-width: 640px)",
     media: query,
@@ -596,5 +605,100 @@ describe("TM11-78 AC2: the detail panel opens from a card and from history", () 
 
     expect(document.activeElement).not.toBe(field());
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("TM11-82: feedback actions on every recommendation", () => {
+  async function search(user: ReturnType<typeof userEvent.setup>, q = "a cozy farming game") {
+    await user.clear(field());
+    await user.type(field(), q);
+    await user.click(submit());
+    return screen.findAllByTestId("recommendation-card");
+  }
+
+  const cardFor = (title: string) =>
+    screen
+      .getAllByTestId("recommendation-card")
+      .find((c) => within(c).queryByRole("button", { name: `${title}, open details` }))!;
+
+  it("puts the three actions on every pick (AC-01)", async () => {
+    const user = userEvent.setup();
+    render(<DiscoverPage />);
+    const cards = await search(user);
+    for (const card of cards) {
+      expect(within(card).getByRole("button", { name: "Not interested" })).toBeTruthy();
+      expect(within(card).getByRole("button", { name: "Already played" })).toBeTruthy();
+      expect(within(card).getByRole("button", { name: "Add to wishlist" })).toBeTruthy();
+    }
+  });
+
+  it("sends the type and comment for that pick's query and rank (AC-02)", async () => {
+    const user = userEvent.setup();
+    render(<DiscoverPage />);
+    await search(user);
+    const card = cardFor("Stardew Valley");
+    await user.click(within(card).getByRole("button", { name: "Already played" }));
+    await user.type(within(card).getByRole("textbox"), "200 hours in");
+    await user.click(within(card).getByRole("button", { name: "Save: Already played" }));
+
+    expect(sendFeedback).toHaveBeenCalledWith({
+      query_id: fixtureRecommend("x").query_id,
+      rank: 1,
+      feedback_type: "ALREADY_PLAYED",
+      comment: "200 hours in",
+    });
+  });
+
+  it("confirms on that card only and retires its prompt (AC-03)", async () => {
+    const user = userEvent.setup();
+    render(<DiscoverPage />);
+    const cards = await search(user);
+    const card = cardFor("Stardew Valley");
+    await user.click(within(card).getByRole("button", { name: "Not interested" }));
+    await user.click(within(card).getByRole("button", { name: "Save: Not interested" }));
+
+    expect((await within(card).findByRole("status")).textContent).toContain("Saved: Not interested");
+    expect(within(card).queryByRole("button", { name: "Not interested" })).toBeNull();
+    const others = cards.filter((c) => c !== card);
+    for (const other of others) {
+      expect(within(other).getByRole("button", { name: "Not interested" })).toBeTruthy();
+    }
+  });
+
+  it("a failed save keeps the prompt and says so", async () => {
+    vi.mocked(sendFeedback).mockRejectedValueOnce(
+      new ApiError("POST /api/feedback failed", 503, null, "db_unavailable"),
+    );
+    const user = userEvent.setup();
+    render(<DiscoverPage />);
+    await search(user);
+    const card = cardFor("Stardew Valley");
+    await user.click(within(card).getByRole("button", { name: "Add to wishlist" }));
+    await user.click(within(card).getByRole("button", { name: "Save: Add to wishlist" }));
+
+    expect((await within(card).findByRole("alert")).textContent).toMatch(/couldn't save/);
+    expect(within(card).getByRole("button", { name: "Try again: Add to wishlist" })).toBeTruthy();
+    expect(within(card).queryByTestId("feedback-confirmation")).toBeNull();
+  });
+
+  it("a new search's picks start with fresh actions", async () => {
+    vi.mocked(recommend)
+      .mockImplementationOnce(async (q) => ({ ...fixtureRecommend(q), query_id: "q-first" }))
+      .mockImplementationOnce(async (q) => ({ ...fixtureRecommend(q), query_id: "q-second" }));
+    const user = userEvent.setup();
+    render(<DiscoverPage />);
+    await search(user);
+    const card = cardFor("Stardew Valley");
+    await user.click(within(card).getByRole("button", { name: "Already played" }));
+    await user.click(within(card).getByRole("button", { name: "Save: Already played" }));
+    await within(card).findByRole("status");
+
+    await search(user, "a hard roguelike");
+    await waitFor(() =>
+      expect(
+        within(cardFor("Stardew Valley")).getByRole("button", { name: "Already played" }),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByTestId("feedback-confirmation")).toBeNull();
   });
 });

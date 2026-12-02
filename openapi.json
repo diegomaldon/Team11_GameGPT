@@ -2370,7 +2370,7 @@
           "down"
         ],
         "title": "Vote",
-        "description": "The retired thumbs. Still accepted until TM11-82 replaces the buttons."
+        "description": "The retired thumbs, still read from older clients. The web app sends feedback_type (TM11-82)."
       },
       "XboxImportRequest": {
         "properties": {
