@@ -1,7 +1,7 @@
 # GameGPT — Runbook
 
 Operating guide: full local setup, seeding, tests, troubleshooting, and
-deployment. For the architecture see [ARCHITECTURE.md](ARCHITECTURE.md).
+deployment, rollback and the demo reset. For the architecture see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Contents
 - [Prerequisites](#prerequisites)
@@ -11,7 +11,7 @@ deployment. For the architecture see [ARCHITECTURE.md](ARCHITECTURE.md).
 - [Enabling real LLM (Gemini/Anthropic)](#enabling-real-llm)
 - [Tests](#tests)
 - [Troubleshooting](#troubleshooting)
-- [Deployment](#deployment)
+- [Deployment](#deployment): deploy, roll back, reset the demo account
 
 ---
 
@@ -85,7 +85,7 @@ Set `NEXT_PUBLIC_API_URL` if the API isn't on `http://localhost:8000`.
 | `scripts/verify_catalogue.py` | Read-only check of the hosted catalogue: size, duplicates, embeddings, benchmark titles | Read-only |
 | `scripts/embed_games.py` | Embeds each game's document ([template](embedding-documents.md)) → `embedding` column | Only embeds `NULL` rows; `--all` re-embeds everything |
 | `scripts/embed_catalogue.py` | Embeds the Supabase catalogue into `game_embeddings` in batches (TM11-39) | Only games with no vector from the model; `--all` re-embeds everything |
-| `scripts/seed_demo.py` | Local schema, the fixture catalogue, and the demo account: linked Steam account, 7-game library, 3 queries with recommendations, 5 votes (TM11-88) | Fixed keys and upserts; `--reset` wipes the account first, `--check` only verifies |
+| `scripts/seed_demo.py` | Local schema, the fixture catalogue, and the demo account: linked Steam account, 7-game library, 3 queries with recommendations, 5 votes (TM11-88). `--hosted` resets only the hosted demo account ([TM11-22](#resetting-the-demo-account-tm11-22)) | Fixed keys and upserts; `--reset` wipes the account first, `--check` only verifies |
 | `supabase/seed.sql` | 5 `owned_games` for the dev user (superseded by `seed_demo.py`) | `ON CONFLICT DO NOTHING` |
 
 **Re-embed after changing the model** (dimension or `EMBEDDING_MODEL`):
@@ -388,30 +388,107 @@ query during boot, the first call pays the load once, then stays warm.
 
 ## Deployment
 
-Configs are committed; provisioning needs your accounts. Both providers
-auto-deploy from `main` once connected.
+Deploy, rollback and demo reset for the hosted environment (TM11-22). The configs are
+committed, but provisioning needs the team's Render, Vercel and Supabase accounts. Render
+and Vercel both auto-deploy from `main` once connected, so **merging to `main` deploys**.
 
-### API → Render
-1. New → Blueprint, point at this repo (`render.yaml` is read automatically).
-2. Set env vars per environment (Environment tab): `DATABASE_URL`, `GEMINI_API_KEY`,
-   `STEAM_API_KEY`, `DEV_USER_ID`, etc. (`sync: false` vars aren't committed).
-3. Auto-deploy is on by default; health check is `/api/health`.
+### What runs where
+| Piece | Host | Config | Deploys |
+|-------|------|--------|---------|
+| API (FastAPI) | Render web service `gamegpt-api` | `render.yaml` | every push to `main` |
+| Web (Next.js) | Vercel, root directory `web` | `web/vercel.json` | every push to `main`; PRs get preview URLs |
+| Database | Supabase project (hosted schema) | `supabase/migrations/2026*.sql` | by hand, in the SQL Editor |
 
-> **Free tier sleeps** after ~15 min idle (~1 min cold start) — upgrade to
-> `starter` in `render.yaml` before a live demo, or use a host without cold starts.
-> Also note: the API host runs the embedding model in-process, so give it enough
-> memory (torch + MiniLM ≈ a few hundred MB).
+### Environment variables
+Set these in each dashboard. None are committed (`sync: false` in `render.yaml`).
 
-### Web → Vercel
-1. Import the repo; set **Root Directory** to `web`.
-2. Add `NEXT_PUBLIC_API_URL` (the Render URL), scoped to Preview + Production.
-3. Deployments from `main` are enabled in `web/vercel.json`.
+| Where | Variable | Notes |
+|-------|----------|-------|
+| Render | `DATABASE_URL` | the Supabase **Session pooler** URI (Connect → Session pooler). The direct `db.<project>.supabase.co` host is IPv6-only, so it fails from Render and from most laptops with `getaddrinfo failed` |
+| Render | `DEV_USER_ID` | the demo account's Supabase user id (see [Resetting the demo account](#resetting-the-demo-account-tm11-22)) |
+| Render | `GEMINI_API_KEY` | optional. Without it the API uses `ANTHROPIC_API_KEY`, and without that the deterministic stub |
+| Render | `CORS_ORIGINS` | the Vercel production URL, comma-separated if there's more than one |
+| Render | `STEAM_API_KEY`, `SENTRY_DSN` | optional |
+| Vercel | `NEXT_PUBLIC_API_URL`, `API_URL` | the Render URL |
+| Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
+| Vercel | `STEAM_LINK_SECRET`, `XBOX_CLIENT_ID`, `XBOX_CLIENT_SECRET` | server-only, so never prefix these with `NEXT_PUBLIC_` |
 
-### DB → Supabase
-1. Create a project; enable pgvector (the migration does `create extension`).
-2. Run `supabase/migrations/0001_init.sql`, then `0002_embedding_dim_384.sql`,
-   then `supabase/seed.sql` (SQL editor or `psql`).
-3. Run `scripts/seed_games.py` and `scripts/embed_games.py` against the project's
-   `DATABASE_URL`.
-   For the hosted `public.games` schema, follow
-   [Rebuilding the hosted catalogue without RAWG](#rebuilding-the-hosted-catalogue-without-rawg-tm11-159) instead.
+### Deploying
+1. **Database first**, if the PR adds a migration. Run it in the Supabase SQL Editor
+   *before* merging. Otherwise the new code reaches a schema that isn't there yet. Every
+   migration is guarded and safe to rerun. For example, TM11-83's feedback migration had
+   to land before its API, or feedback would return 503.
+2. **Merge the PR** once CI is green. Render and Vercel pick up `main` within a few
+   minutes.
+3. **Check it's live:**
+   ```bash
+   curl -s https://<render-url>/api/health        # {"status":"ok","commit":"<sha>"}
+   ```
+   `commit` should be the merge commit's sha, because Render sets `RENDER_GIT_COMMIT`. Then
+   open the Vercel URL, sign in as the demo account and run one search.
+4. **Before a live demo:**
+   - The free Render plan sleeps after ~15 minutes idle and takes about a minute to wake.
+     Hit `/api/health` a few minutes ahead, or change `plan` to `starter` in `render.yaml`.
+   - The API runs the embedding model in process, so give it a few hundred MB of memory.
+
+First-time setup only:
+- **Render:** New → Blueprint → this repo. `render.yaml` is read automatically, and the
+  health check is `/api/health`.
+- **Vercel:** import the repo and set **Root Directory** to `web`.
+- **Supabase:**
+  1. Run every `2026*.sql` migration, in filename order. Don't run `0001_init.sql` or
+     `0002_embedding_dim_384.sql`; those build the local slice only.
+  2. Load the catalogue with
+     [Rebuilding the hosted catalogue without RAWG](#rebuilding-the-hosted-catalogue-without-rawg-tm11-159).
+  3. Embed it with [Embedding the Supabase catalogue](#embedding-the-supabase-catalogue-tm11-39).
+
+### Rolling back
+Roll the host back first to stop the damage. Then revert the change on `main`, or the
+next merge ships it again.
+
+| Piece | Roll back | Then |
+|-------|-----------|------|
+| API | Render → `gamegpt-api` → **Events** → the last good deploy → **Rollback** | open a PR with `git revert <sha>`, and check `/api/health` reports the good commit |
+| Web | Vercel → **Deployments** → the last good Production deployment → **⋯ → Promote to Production** (Instant Rollback) | the same revert PR; Vercel deploys it as usual |
+| Database | Migrations are forward-only. Write a new guarded migration that undoes the change, and run it in the SQL Editor | If data was lost, restore from Supabase **Database → Backups** (what's kept depends on the plan). Before a risky migration, dump the tables it touches: `pg_dump "$DATABASE_URL" -t public.<table> > before.sql` |
+| Demo data | `python scripts/seed_demo.py --hosted --reset` | `--hosted --check` exits 0 |
+
+Rolling back the API or web leaves the database alone. That's safe as long as the newer
+schema contains everything the older code uses. Every migration so far is written that
+way: it adds columns and tables and never drops them.
+
+### Resetting the demo account (TM11-22)
+One command puts the hosted demo account back to a known state, for example after a
+rehearsal or someone's testing:
+
+```bash
+# .env: DATABASE_URL = the Session pooler URI, DEV_USER_ID = the demo user's id
+python scripts/seed_demo.py --hosted --reset
+python scripts/seed_demo.py --hosted --check    # read-only; exit 0 = complete
+```
+
+`--reset` first deletes `DEV_USER_ID`'s queries, then its owned games and linked accounts.
+Deleting the queries also removes their recommendations and feedback. It then writes
+these back:
+- a linked Steam account
+- the 7-game library
+- 3 past searches, a day apart, with 3 recommendations each
+- 5 feedback rows: a thumbs-up becomes `WISHLISTED` and a thumbs-down `NOT_INTERESTED`
+
+Without `--reset`, the same rows are upserted in place, so a rerun adds nothing.
+
+It never touches another user's rows, the schema, or the catalogue (that's TM11-159's).
+It doesn't create the user either, because hosted users belong to Supabase Auth. It also
+refuses to write without `--hosted`, and `--hosted` refuses a local database.
+
+The demo user has to exist before the first reset:
+1. Sign up in the web app with the team's demo email.
+2. Copy its user id from Supabase → Authentication → Users.
+3. Set that id as `DEV_USER_ID`, both in Render and in your `.env`.
+
+Without that user, the script exits 2 and says so. If a demo game is missing from the
+hosted catalogue, it's left out and named in the output, and `--check` then exits 1.
+Load the catalogue first to fix that.
+
+Locally, `python scripts/seed_demo.py --reset` does the same and also builds the schema
+and the fixture catalogue. See [Seeding & embeddings](#seeding--embeddings).

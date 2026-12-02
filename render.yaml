@@ -20,7 +20,12 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: ANTHROPIC_API_KEY
+        sync: false
+      # The Vercel URL(s), comma-separated. Without it the browser's calls fail CORS.
+      - key: CORS_ORIGINS
         sync: false
       - key: OPENAI_API_KEY
         sync: false
