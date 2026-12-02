@@ -31,9 +31,9 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.db import repositories
 from api.models import FeedbackRequest, FeedbackResponse
 
@@ -59,8 +59,9 @@ FEEDBACK_FAILED_MESSAGE = "Could not persist feedback."
         503: {"description": "The database write failed."},
     },
 )
-async def feedback(req: FeedbackRequest, response: Response) -> FeedbackResponse:
-    user_id = UUID(get_settings().dev_user_id)
+async def feedback(
+    req: FeedbackRequest, response: Response, user_id: UUID = Depends(current_user_id)
+) -> FeedbackResponse:
     try:
         stored = await repositories.insert_feedback(user_id, req)
     except repositories.ThumbsUpUnsupported as exc:

@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
-import { publishAccessToken } from "./token";
+import { publishAccessToken, registerSessionRefresher } from "./token";
 
 /**
  * GameGPT · E2 Identity & Account Management
@@ -102,9 +102,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       apply(next);
     });
 
+    // TM11-131: when the API refuses a token, the client asks for a refresh here. A
+    // success arrives as TOKEN_REFRESHED above; a dead refresh token signs the user
+    // out, and RequireAuth sends them to sign in.
+    registerSessionRefresher(async () => {
+      const { data, error } = await supabase.auth.refreshSession();
+      return error ? null : (data.session?.access_token ?? null);
+    });
+
     return () => {
       active = false;
       subscription.unsubscribe();
+      registerSessionRefresher(null);
     };
   }, []);
 

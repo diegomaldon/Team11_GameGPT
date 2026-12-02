@@ -249,7 +249,9 @@ Copy `.env.example` → `.env`. `.env` is loaded automatically (via
 | `EMBEDDING_STUB` | Force deterministic hash embeddings | `1` skips torch (used in tests) |
 | `STEAM_API_KEY` | Steam library sync | `/api/library/sync` returns seeded rows |
 | `RAWG_API_KEY` | Catalog source | `seed_games.py` uses the committed fixture |
-| `DEV_USER_ID` | Single seeded dev user (no auth) | `00000000-…-0001` |
+| `DEV_USER_ID` | The user every route acts as when sign-ins aren't verified (local dev, CI) | `00000000-…-0001` |
+| `SUPABASE_URL` | API verifies sign-ins against the project's signing keys (TM11-131) | Unset: routes act as `DEV_USER_ID`; required on Render |
+| `SUPABASE_JWT_SECRET` | Legacy HS256 secret, only if the project still signs with it; needs `SUPABASE_URL` | Unset: only the signing keys are accepted |
 | `NEXT_PUBLIC_API_URL` | Web → API base URL | `http://localhost:8000` |
 | `NEXT_PUBLIC_USE_FIXTURES` | Web fixture mode (no API) | `1` serves canned data |
 

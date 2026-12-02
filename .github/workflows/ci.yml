@@ -170,7 +170,16 @@ jobs:
             tenacity==9.0.0 \
             pytest==8.3.4 \
             pytest-asyncio==0.25.2 \
-            pytest-cov==6.0.0
+            pytest-cov==6.0.0 \
+            "PyJWT[crypto]==2.10.1" \
+            cryptography==44.0.2
+
+      # TM11-131. Valid, expired, wrong-signature and missing tokens, every user
+      # route refusing a request it can't verify, and production refusing to
+      # start without keys. Keys are generated in the test; no network.
+      - name: Pytest — verified sign-ins
+        working-directory: .
+        run: python -m pytest api/tests/test_auth.py -v
 
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
@@ -431,7 +440,9 @@ jobs:
             tenacity==9.0.0 \
             pytest==8.3.4 \
             pytest-asyncio==0.25.2 \
-            pytest-cov==6.0.0
+            pytest-cov==6.0.0 \
+            "PyJWT[crypto]==2.10.1" \
+            cryptography==44.0.2
 
       - name: Seed schema, catalogue and demo account
         run: python scripts/seed_demo.py

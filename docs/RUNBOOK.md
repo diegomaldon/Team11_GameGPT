@@ -455,7 +455,8 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 | Where | Variable | Notes |
 |-------|----------|-------|
 | Render | `DATABASE_URL` | the Supabase **Session pooler** URI (Connect → Session pooler). The direct `db.<project>.supabase.co` host is IPv6-only, so it fails from Render and from most laptops with `getaddrinfo failed` |
-| Render | `DEV_USER_ID` | the demo account's Supabase user id (see [Resetting the demo account](#resetting-the-demo-account-tm11-22)) |
+| Render | `SUPABASE_URL` | **required** (TM11-131): the same value as Vercel's `NEXT_PUBLIC_SUPABASE_URL`. The API verifies sign-ins against it and refuses to start without it |
+| Render | `SUPABASE_JWT_SECRET` | optional, legacy HS256 only. Our project signs with ES256, so leave it unset |
 | Render | `GEMINI_API_KEY` | optional. Without it the API uses `ANTHROPIC_API_KEY`, and without that the deterministic stub |
 | Render | `CORS_ORIGINS` | the Vercel production URL, comma-separated if there's more than one |
 | Render | `STEAM_API_KEY`, `SENTRY_DSN` | optional |
@@ -546,7 +547,8 @@ clears feedback the demo account left on other users' recommendations.
 The demo user has to exist before the first reset:
 1. Sign up in the web app with the team's demo email.
 2. Copy its user id from Supabase → Authentication → Users.
-3. Set that id as `DEV_USER_ID`, both in Render and in your `.env`.
+3. Set that id as `DEV_USER_ID` in your `.env`, so the reset targets it. Render doesn't need it: since
+   TM11-131 the API acts as whoever signs in, so sign in to the demo as this account.
 
 Without that user, the script exits 2 and says so. If a demo game is missing from the
 hosted catalogue, it's left out and named in the output, and `--check` then exits 1.

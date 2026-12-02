@@ -190,17 +190,6 @@ def test_fields_are_present_even_when_unset():
     assert payload["request_id"] is None and "user_id" in payload
 
 
-def test_subject_is_read_from_a_bearer_token():
-    assert context.subject_from_bearer(f"Bearer {SUPABASE_JWT}") == "user-123"
-
-
-@pytest.mark.parametrize(
-    "header", [None, "", "Basic abc", "Bearer not-a-jwt", "Bearer a.b", "Bearer a.!!!.c"]
-)
-def test_malformed_authorization_headers_do_not_raise(header):
-    assert context.subject_from_bearer(header) is None
-
-
 # ── AC-1 + AC-2 end to end, through the real app ────────────────────────────
 
 @pytest.fixture

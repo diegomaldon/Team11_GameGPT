@@ -34,7 +34,7 @@ import {
   fixtureSyncLibrary,
 } from "./fixtures";
 import { ApiError, NETWORK_ERROR_CODE, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
-import { getAccessToken } from "../auth/token";
+import { getAccessToken, refreshAccessToken } from "../auth/token";
 import { newRequestId, setLastRequestId } from "../observability";
 import type { HistoryQuery } from "@/lib/history/filters";
 import type {
@@ -74,14 +74,15 @@ export const READ_TIMEOUT_MS = 10_000;
 async function request<TResponse>(
   path: string,
   init: RequestInit = {},
-  { timeoutMs }: { timeoutMs?: number } = {},
+  { timeoutMs, retryToken }: { timeoutMs?: number; retryToken?: string } = {},
 ): Promise<TResponse | null> {
   const requestId = newRequestId();
   setLastRequestId(requestId);
 
   // Read, never subscribe: lib/auth/session.tsx is the only session subscriber
-  // and publishes here on every change, including TOKEN_REFRESHED.
-  const token = getAccessToken();
+  // and publishes here on every change, including TOKEN_REFRESHED. A retry after a
+  // 401 carries the token its refresh returned.
+  const token = retryToken ?? getAccessToken();
 
   // A call with a time limit never also passes its own signal, so one controller is enough.
   const timeout = timeoutMs === undefined ? null : new AbortController();
@@ -116,6 +117,13 @@ async function request<TResponse>(
   // Prefer the server's id: on a proxy hop or a retry they can differ, and the
   // one in the logs is the server's.
   setLastRequestId(res.headers.get("x-request-id") ?? requestId);
+
+  // TM11-131: a 401 usually means the token expired between refreshes. Refresh the
+  // session once and retry; if that fails, the 401 stands and the page says so.
+  if (res.status === 401 && token && !retryToken) {
+    const fresh = await refreshAccessToken();
+    if (fresh) return request<TResponse>(path, init, { timeoutMs, retryToken: fresh });
+  }
 
   if (!res.ok) {
     const { code, userMessage } = await readErrorDetail(res);

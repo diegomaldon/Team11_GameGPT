@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from api.auth import check_configuration
 from api.config import get_settings
 from api.observability import configure_logging, init_sentry
 from api.observability import install as install_observability
@@ -51,6 +52,9 @@ def create_app() -> FastAPI:
     # placed after this point would miss every startup record.
     configure_logging()
     log.info("error sink: %s", "sentry" if init_sentry() else "structured logs")
+
+    # TM11-131: production must be able to verify sign-ins before it serves anything.
+    check_configuration()
 
     settings = get_settings()
     app = FastAPI(title="GameGPT API", version="0.1.0", lifespan=lifespan)
