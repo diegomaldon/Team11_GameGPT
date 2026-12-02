@@ -3,8 +3,11 @@
 
 Connects with DATABASE_URL (the Session pooler URI), then, inside one
 transaction that is always rolled back, switches to the `authenticated` role
-with the JWT claims of a second account: a fresh user id that owns nothing.
-That is what any other signed-in user looks like to the database. It checks:
+with the JWT claims of a *simulated* second account: a fresh user id that owns
+nothing and has no users row. That is how any other signed-in user's reads and
+writes on existing rows look to the database. It can't insert rows of its own
+(the foreign key to users fails), so writes under its own id are covered by
+the grant check in 5 instead. It checks:
 
   1. every public table has RLS enabled;
   2. as the second account, no other user's rows are visible in any user table,
@@ -13,7 +16,8 @@ That is what any other signed-in user looks like to the database. It checks:
      inserting a row in another user's name is refused;
   4. as `anon`, no user row is visible at all;
   5. neither `anon` nor `authenticated` holds TRUNCATE, REFERENCES or TRIGGER on
-     any public table, and `anon` holds no table privilege at all
+     any public table, `anon` holds no table privilege at all, and
+     `authenticated` can only read the tables the API writes
      (20261202130000_least_privilege_grants.sql);
   6. `anon` can't execute any function in public.
 
@@ -43,6 +47,11 @@ USER_TABLES = {
     "library_imports": "user_id",
     "unmatched_import_titles": "user_id",
 }
+
+
+# Written only by the API (as service_role); the Data API may read them, never write.
+READ_ONLY = ("users", "owned_games", "queries", "recommendation_feedback",
+             "recommendations", "games")
 
 
 class Checks:
@@ -155,6 +164,14 @@ def run(conn) -> int:
         anon = [g for g in grants if g[1] == "anon"]
         c.check(not anon, "anon holds no table privilege in public"
                 + (f" (found {len(anon)}, e.g. {anon[0][2]} on {anon[0][0]})" if anon else ""))
+        # Policies on these only check user_id = auth.uid(), so a write grant would let
+        # a user attach rows to another's recommendation or platform account (PR #82).
+        writes = [g for g in grants if g[1] == "authenticated"
+                  and g[2] in ("INSERT", "UPDATE", "DELETE") and g[0] in READ_ONLY]
+        c.check(not writes, "authenticated can only read users, owned_games, queries, "
+                "recommendation_feedback, recommendations and games"
+                + (f" (found {len(writes)}, e.g. {writes[0][2]} on {writes[0][0]})"
+                   if writes else ""))
 
         # 6. functions
         cur.execute("select p.oid::regprocedure::text from pg_proc p "

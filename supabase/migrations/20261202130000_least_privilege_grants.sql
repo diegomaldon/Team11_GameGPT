@@ -9,22 +9,30 @@
 -- TRIGGER included, and EXECUTE on every function. RLS still scoped every row
 -- (scripts/verify_rls.py: a second account sees and changes nothing of
 -- another's). But TRUNCATE isn't subject to RLS, and the grants weren't what the
--- schema was designed to allow. This sets them to exactly that design:
+-- schema was designed to allow. This sets them to what the app actually uses:
 --
 --   anon           nothing on any table or function in public
---   authenticated  the grants the earlier migrations list, and no more:
---                    users, platform_accounts, owned_games, queries,
---                    recommendation_feedback   select, insert, update, delete
---                    recommendations, games    select
---                    user_profiles             select, update
---                    library_imports,
---                    unmatched_import_titles   select
+--   authenticated  platform_accounts         select, insert, update, delete
+--                    (the web app links and unlinks accounts through the Data API)
+--                  user_profiles             select, update
+--                  users, owned_games, queries, recommendation_feedback,
+--                  recommendations, games,
+--                  library_imports, unmatched_import_titles   select only
 --                  and EXECUTE on delete_my_account() only
 --   service_role   unchanged (the API and scripts connect as it, or as postgres)
 --
--- Future tables and functions created by postgres get no privileges for anon
--- or authenticated by default; each migration grants what it needs, as they
--- already do. Hosted shape only, and safe to rerun.
+-- Why the others are read-only (PR #82 review): their policies only check
+-- user_id = auth.uid(), so with write grants a signed-in user could insert
+-- feedback on someone else's recommendation, rewrite their own feedback around
+-- TM11-83's first-wins rule, attach owned_games to another user's platform
+-- account, or edit their users.email. Nothing in web/ writes them; the API does,
+-- as service_role.
+--
+-- Future tables and functions get no privileges for anon or authenticated by
+-- default; each migration grants what it needs, as they already do. `alter
+-- default privileges` only covers objects created by the role that runs this
+-- migration (postgres in the SQL Editor), so run later migrations as that role
+-- too. Hosted shape only, and safe to rerun.
 -- =============================================================================
 
 do $$
@@ -42,12 +50,11 @@ begin
   revoke all on all sequences in schema public from anon, authenticated;
   revoke all on all functions in schema public from anon, authenticated, public;
 
-  foreach t in array array['users', 'platform_accounts', 'owned_games', 'queries',
-                           'recommendation_feedback'] loop
-    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
-  end loop;
-  grant select on public.recommendations, public.games to authenticated;
+  grant select, insert, update, delete on public.platform_accounts to authenticated;
   grant select, update on public.user_profiles to authenticated;
+  grant select on public.users, public.owned_games, public.queries,
+                  public.recommendation_feedback, public.recommendations, public.games
+    to authenticated;
 
   -- Created by 20261004120000, which hosted may not have yet.
   foreach t in array array['library_imports', 'unmatched_import_titles'] loop
