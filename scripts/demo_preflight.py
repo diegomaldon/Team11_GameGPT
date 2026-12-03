@@ -25,7 +25,7 @@ Usage (from the repo root):
     python scripts/demo_preflight.py --api https://<render-url>
     python scripts/demo_preflight.py --api http://localhost:8000 --out preflight.md
 
-Once TM11-131 is deployed every route needs the demo account's access token. Put
+Every route needs the demo account's access token (TM11-131). Put
 it in GAMEGPT_DEMO_TOKEN (read from the environment, so it stays out of shell
 history and out of the report). DEMO_SCRIPT.md says where to copy it from. It
 expires after about an hour.

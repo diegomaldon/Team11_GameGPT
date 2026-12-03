@@ -15,8 +15,8 @@ end-to-end test covers: sign in, library, search, a pick's detail, feedback, His
 - **The demo account exists on hosted Supabase**, and its id is `DEV_USER_ID` in the
   laptop's `.env`, which is what `seed_demo.py` resets. See
   [RUNBOOK.md, Resetting the demo account](RUNBOOK.md#resetting-the-demo-account-tm11-22).
-  Render's `DEV_USER_ID` only matters until TM11-131 is deployed. After that the API
-  verifies the signed-in user's token and never runs in dev mode.
+  Render doesn't need `DEV_USER_ID`: since TM11-131 the API verifies the signed-in
+  user's token and acts as that user, so sign in to the demo as this account.
 - **The presenting laptop can run the stack locally** (RUNBOOK
   [Full local setup](RUNBOOK.md#full-local-setup)). That's the second fallback below, and
   it's no help if it's set up for the first time on the day.
@@ -39,8 +39,8 @@ python scripts/seed_demo.py --hosted --reset --yes  # refuses to write without -
 python scripts/seed_demo.py --hosted --check        # exit 0 = complete
 
 # 2. Walk the demo path against the deployed API. This also wakes Render, which
-#    sleeps after ~15 idle minutes. After TM11-131 is deployed, export the demo
-#    account's access token first (how to get it is below the block).
+#    sleeps after ~15 idle minutes. Every route needs a signed-in user (TM11-131),
+#    so export the demo account's access token first (how to get it is below the block).
 export GAMEGPT_DEMO_TOKEN=...
 python scripts/demo_preflight.py --api https://<render-url> \
   --out artifacts/sprint12/tm11-94-preflight.md
