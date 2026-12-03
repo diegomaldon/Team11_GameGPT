@@ -39,8 +39,9 @@ export default defineConfig({
         '**/*.config.*',
         '**/*.test.*',
         '**/*.d.ts',
-        // The Playwright suite, run on its own.
+        // The Playwright suites, run on their own (demo/** is TM11-94's recording).
         'e2e/**',
+        'demo/**',
         // Next.js shells with no logic of their own, exercised by the e2e suite.
         'app/layout.tsx',
         'app/(app)/layout.tsx',
