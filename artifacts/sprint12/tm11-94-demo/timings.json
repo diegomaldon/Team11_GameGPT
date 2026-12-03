@@ -1,0 +1,47 @@
+{
+  "recorded_at": "2026-12-03T03:02:40.228Z",
+  "query": "a cozy farming game to play with friends",
+  "live_llm": false,
+  "pause_ms": 2000,
+  "steps": [
+    {
+      "step": "sign in",
+      "ms": 510
+    },
+    {
+      "step": "library",
+      "ms": 587,
+      "detail": {
+        "games": 7
+      }
+    },
+    {
+      "step": "search",
+      "ms": 1312,
+      "detail": {
+        "picks": [
+          "Don't Starve Together",
+          "Valheim",
+          "Rust"
+        ],
+        "click_to_cards_ms": 129,
+        "server_timing": "parse;dur=15.2, embed;dur=27.9, retrieve;dur=15.4, filter;dur=10.8, rank;dur=0.3, total;dur=69.6"
+      }
+    },
+    {
+      "step": "open a pick",
+      "ms": 42
+    },
+    {
+      "step": "feedback",
+      "ms": 108,
+      "detail": {
+        "game": "Rust"
+      }
+    },
+    {
+      "step": "history",
+      "ms": 494
+    }
+  ]
+}
