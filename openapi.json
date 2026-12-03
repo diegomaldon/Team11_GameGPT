@@ -191,6 +191,64 @@
             "description": "The `next_cursor` from the previous page. Omit for the first page."
           },
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[^\\x00]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries whose text contains this, ignoring case (TM11-87).",
+              "title": "Q"
+            },
+            "description": "Only queries whose text contains this, ignoring case (TM11-87)."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries saved at or after this time (TM11-87).",
+              "title": "From"
+            },
+            "description": "Only queries saved at or after this time (TM11-87)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries saved before this time (TM11-87).",
+              "title": "To"
+            },
+            "description": "Only queries saved before this time (TM11-87)."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,

@@ -362,7 +362,21 @@ Every pick on Discover takes feedback for REQ016, through
   the last one returned and appends it (`appendPage()` never shows a search twice); the
   button goes once the API returns no `next_cursor`. While older pages remain, the count
   reads "Your N most recent searches". A failed older page keeps the list and shows Try
-  again beside it. TM11-87 adds filters and re-running a query.
+  again beside it.
+- **Filters (TM11-87):** a filter bar (`components/history/HistoryFilters.tsx`) narrows the
+  list by text and a date range. Dates are whole days in the player's time zone
+  (`toHistoryQuery()` in `lib/history/filters.ts`: from the start of "From" to the start
+  of the day after "To"). Apply or Enter reloads from the first page; paging keeps the
+  filters. A backwards range is caught before any request. With no match, "No searches
+  match these filters" offers **Clear filters**; with no history at all, the bar is
+  hidden and TM11-84's empty state shows.
+- **Run again (TM11-87):** each search on the History page has **Run again**
+  (`components/history/RerunPanel.tsx`). It sends the same text to `POST /api/recommend`,
+  so it uses the current library and is saved as a new search, which is added to the
+  top when it matches the filters. Under the original it shows the new picks marked
+  **New**, **Same spot**, **Up/Down N (was #R)**, plus "No longer recommended", from
+  `compareRuns()` in `lib/history/compare.ts` (matched by catalogue id, else title). An
+  API notice (e.g. `all_owned`) shows too, and a failed run offers Try again.
 - **Navigation:** History is the third pill in the header. Below 390px the pill drops its
   icons and tightens padding and text so all four fit at 320px; `e2e/responsive.spec.ts`
   checks the page at every width.
