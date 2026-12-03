@@ -163,7 +163,38 @@ end to end, not in the last week.
 
 ### Fred Joseph
 
-*To be written by Fred.*
+**Owned:** in Sprint 1, the application shell and routing (TM11-23); in Sprint 2, the
+privacy policy screen with registration consent (TM11-28) and the profile dashboard
+(TM11-29). Platform availability mapping (TM11-36) and saving linked accounts with their
+link state (TM11-45). Matching imported titles to catalogue games (TM11-48) and title
+normalisation for cross-platform matching (TM11-57). Manual title entry (TM11-54),
+disconnecting a platform and clearing its games (TM11-61), and the per-game embedding
+documents (TM11-38). On recommendations: the ownership filter before ranking (TM11-66),
+the natural-language search box with example prompts (TM11-74) and the result cards
+with explanations (TM11-75). The History page (TM11-84), and in Sprint 12 its paging
+(TM11-85), filters and Run again (TM11-87), the accessibility pass on the discovery flow
+(TM11-99), the retrospective metrics (TM11-97) and the as-built SysML/UML models
+(TM11-92). Also the coding conventions (TM11-115) and the midterm's Documentation and
+Wow Factor sections (TM11-141). Scrum master for Sprints 4, 8 and EC.
+
+**Went well:** building title matching once and building it carefully. The matcher and
+the normalised ownership key from TM11-48 and TM11-57 ended up under six services: Steam
+sync, CSV import, Xbox import, deduplication, the LLM's guard against made-up titles and
+the query parser. Filtering owned games before ranking (TM11-66) instead of after meant
+the LLM could never pick a game the player owns, and the refill kept three results even
+for players with big libraries. Reviews caught real bugs in my work too: a stale list on
+the History page after a re-run (TM11-87), fixed with tests before it merged. The
+accessibility audit found three problems that the automated scan missed and only showed
+up with a keyboard.
+
+**Would change:** I'd re-estimate a story as soon as it grows. TM11-61 and TM11-54 were
+both 5 points and took 21 and 16.5 hours, the two biggest overruns in the project, because
+each hid work that only showed up once I started. Splitting them on day one would have
+shown the real cost in the sprint plan (see [RETROSPECTIVE.md](RETROSPECTIVE.md)). I'd
+also have moved the Sprint 2 privacy screen into the Next.js registration flow when the
+app shell replaced the static prototypes. It stayed as `privacy.html`, so REQ041 is only
+partly met. And I'd check open PRs for overlapping files before starting, which would
+have saved the rebases on TM11-85.
 
 ### Maceo Morgan
 
