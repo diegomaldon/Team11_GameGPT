@@ -242,7 +242,15 @@ verifies sign-ins, that user is the dev user, like every other route.
 **Query parameters**
 | Param | Type | Notes |
 |-------|------|-------|
-| `limit` | integer | how many past queries, 1–50, default 20 |
+| `limit` | integer | page size: how many past queries, 1–50, **default 20** (TM11-85) |
+| `cursor` | string | the previous page's `next_cursor`; omit for the first page |
+
+**Paging (TM11-85).** Pages are cursor-based, not offset-based. Each page holds the
+queries older than the last one the client already has, ordered by
+`(created_at desc, query_id desc)`. A search made while the player pages through is
+newer than every cursor, so it never shifts an entry onto the next page or shows one
+twice. Keep calling with `next_cursor` until it comes back `null`. The cursor is
+opaque: pass it back exactly as given.
 
 **200**
 ```json
@@ -263,18 +271,21 @@ verifies sign-ins, that user is the dev user, like every other route.
         }
       ]
     }
-  ]
+  ],
+  "next_cursor": "eyJ0IjoiMjAyNi0xMS0wM1QxNTowMDowMCswMDowMCIsImlkIjoiNWVlZTg5ZmMtLi4uIn0"
 }
 ```
 | Field | Type | Notes |
 |-------|------|-------|
 | `items[]` | array | newest first, at most `limit` |
+| `next_cursor` | string \| null | pass as `cursor` for the next, older page; `null` on the last page |
 | `items[].created_at` | datetime | when the query was saved (database clock) |
 | `items[].recommendations[]` | array | best first; `[]` if none could be saved |
 | `recommendations[].title` | string | read from the catalogue by `game_id`, not stored with the result |
 | `recommendations[].generated_at` | datetime | when the result was saved (database clock): the row's `generated_at`, or `created_at` on the local schema (TM11-69) |
 
 - **422**: `limit` outside 1–50.
+- **422** `invalid_cursor`: a `cursor` this API didn't issue (edited, truncated or from elsewhere).
 - **503** `db_unavailable`: the read failed; the cause is only logged.
 
 **Example**
@@ -373,8 +384,12 @@ curl -s -X POST http://localhost:8000/api/search \
 ## `POST /api/feedback`
 
 Store the player's feedback on one recommendation (TM11-83, REQ016): a
-`feedback_type`, an optional comment, and the database's `created_at`. Stored
-only; it doesn't affect ranking yet.
+`feedback_type`, an optional comment, and the database's `created_at`. From
+TM11-86 it also shapes the user's next `POST /api/recommend`: `NOT_INTERESTED`
+lowers games sharing that game's genres and tags, `WISHLISTED` raises them,
+and `ALREADY_PLAYED` moves no weights. The shift is capped at 0.15 of a 0..1
+retrieval score. A game marked `NOT_INTERESTED` or `ALREADY_PLAYED` is never
+recommended to that user again; see [feedback-weighting.md](feedback-weighting.md).
 
 **One feedback per recommendation, and the first submission wins.** The
 database enforces it with a unique key: `(recommendation_id, user_id)` on hosted

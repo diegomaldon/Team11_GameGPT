@@ -206,6 +206,46 @@ export function Avatar({
 }
 
 // ── Modal ──
+
+/** Everything a keyboard user can Tab to inside `root`, in order. */
+const FOCUSABLE = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+/**
+ * Keep Tab inside an open dialog (TM11-99, WCAG 2.4.3). Without this, Tab walked out of
+ * the detail panel into the page behind it while the panel stayed open on top. Tab from
+ * the last control wraps to the first, Shift+Tab from the first (or the dialog itself)
+ * wraps to the last, and focus that has somehow left the dialog is brought back.
+ */
+export function trapTab(e: KeyboardEvent, root: HTMLElement | null) {
+  if (e.key !== "Tab" || !root) return;
+  const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (el) => !el.closest("[inert]") && el.getAttribute("aria-hidden") !== "true",
+  );
+  if (items.length === 0) {
+    e.preventDefault();
+    root.focus();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const inside = active instanceof Node && root.contains(active);
+  if (e.shiftKey && (active === first || active === root || !inside)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (active === last || !inside)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 export function Modal({
   open,
   onClose,
@@ -238,7 +278,10 @@ export function Modal({
   // longer than one character impossible.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCloseRef.current();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseRef.current();
+      else trapTab(e, ref.current);
+    };
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";

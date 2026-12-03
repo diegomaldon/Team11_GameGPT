@@ -17,6 +17,12 @@ npm-debug.log*
 
 # Vitest coverage output — uploaded as a CI artifact, never committed.
 coverage/
+# API coverage (TM11-98): pytest-cov data and reports.
+.coverage
+.coverage.*
+coverage.xml
+diff-*.md
+lcov-root.info
 
 # Playwright — report, per-run outputs, screenshots, and local browser binaries.
 web/playwright-report*/

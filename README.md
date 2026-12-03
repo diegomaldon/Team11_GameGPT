@@ -3,7 +3,10 @@
 **CIS454 — Software Implementation Project.** A cross-platform game-discovery
 app: link your gaming accounts, describe a vibe in natural language, and get 3–5
 ranked recommendations from a RAG pipeline over a game knowledge base — with the
-games you already own filtered out, and thumbs up/down feedback.
+games you already own filtered out, and feedback on each pick (Not interested,
+Already played or Add to wishlist, with an optional comment).
+
+**Live site:** https://team11-gamegpt.vercel.app (sample data until the API is hosted).
 
 This repository is a **working walking skeleton**: one vertical slice built end
 to end, from a real UI down to a real database, with every external dependency
@@ -11,7 +14,7 @@ behind a swappable service class.
 
 ```
 query box → POST /api/recommend → embed (local HF) → pgvector top-k → drop owned
-          → Gemini ranks 3 → persist → render cards → 👍/👎 → POST /api/feedback
+          → Gemini ranks 3 → persist → render cards → feedback → POST /api/feedback
 ```
 
 ---
@@ -41,8 +44,8 @@ query box → POST /api/recommend → embed (local HF) → pgvector top-k → dr
 | **Library sync (Steam)** | ✅ Real Steam Web API path + seeded fallback |
 | **Web app** | ✅ Sign-in, Discover, Library, Settings (see note) |
 | **Persistence** | ✅ `queries`, `recommendations`, `recommendation_feedback` rows written |
-| **Tests** | ✅ `pytest` 15 passed w/ DB · 13 passed + 2 skipped w/o |
-| **Deployment (Render/Vercel/Supabase)** | ⏳ Configured, not yet provisioned — needs your accounts |
+| **Tests** | ✅ CI runs pytest + unittest offline, a seeded-DB job and vitest; API coverage gate 90% |
+| **Deployment (Render/Vercel/Supabase)** | 🟡 Web live on Vercel with sample data; the Render API isn't provisioned yet |
 
 **Web app note:** the **Discover** page is fully live (hits the API + recommender).
 **Sign-in, Library, and account linking (Steam/Xbox/Epic/PlayStation) are a

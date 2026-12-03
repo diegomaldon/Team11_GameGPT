@@ -11,6 +11,7 @@ router can turn it into a structured response instead of looping pointlessly.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 from uuid import UUID
 
@@ -75,24 +76,33 @@ _SAVE_RESULTS_SQL = {
 # no saved results still comes back, with nulls in the result columns. Each
 # result's time is the row's own (TM11-69): generated_at hosted, created_at in
 # the local slice, which has no generated_at column.
+#
+# TM11-85: paged by keyset. Queries are ordered (created_at desc, id desc), and a
+# later page asks for those strictly before the last one it has, so a search
+# saved mid-paging can't shift or repeat an entry. With no cursor, both cursor
+# params are null and every query qualifies.
 _LIST_HISTORY_SQL = {
     "hosted": "select q.query_id, q.query_text, q.created_at, "
               "r.rank, r.game_id, g.title, r.explanation, g.steam_appid, r.generated_at "
               "from (select query_id, query_text, created_at from public.queries "
-              "where user_id = %s order by created_at desc limit %s) q "
+              "where user_id = %s "
+              "and (%s::timestamptz is null or (created_at, query_id) < (%s::timestamptz, %s::uuid)) "
+              "order by created_at desc, query_id desc limit %s) q "
               "left join public.recommendations r on r.query_id = q.query_id "
               "left join public.games g on g.game_id = r.game_id "
-              "order by q.created_at desc, q.query_id, r.rank",
+              "order by q.created_at desc, q.query_id desc, r.rank",
     # The local slice still copies the title. Prefer the catalogue's, so both
     # shapes read the game's current title.
     "legacy": "select q.id, q.text, q.created_at, "
               "r.rank, r.game_id, coalesce(g.title, r.title), r.reason, g.steam_appid, "
               "r.created_at "
               "from (select id, text, created_at from queries "
-              "where user_id = %s order by created_at desc limit %s) q "
+              "where user_id = %s "
+              "and (%s::timestamptz is null or (created_at, id) < (%s::timestamptz, %s::uuid)) "
+              "order by created_at desc, id desc limit %s) q "
               "left join recommendations r on r.query_id = q.id "
               "left join games g on g.id = r.game_id "
-              "order by q.created_at desc, q.id, r.rank",
+              "order by q.created_at desc, q.id desc, r.rank",
 }
 
 
@@ -129,12 +139,22 @@ async def save_query_history(
 
 
 @retry(**_RETRY)
-async def list_query_history(user_id: UUID, *, limit: int) -> list[HistoryEntry]:
-    """The user's last `limit` queries, newest first, each with its results best first."""
+async def list_query_history(
+    user_id: UUID, *, limit: int, before: tuple[datetime, UUID] | None = None,
+) -> list[HistoryEntry]:
+    """The user's `limit` newest queries, each with its results best first.
+
+    `before` is a (created_at, query_id) position (TM11-85): only queries older
+    than it come back, in the same order, so pages never overlap or skip.
+    """
     shape = await catalogue_shape()
+    before_at, before_id = (before[0], str(before[1])) if before else (None, None)
     async with connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(_LIST_HISTORY_SQL[shape], (str(user_id), limit))
+            await cur.execute(
+                _LIST_HISTORY_SQL[shape],
+                (str(user_id), before_at, before_at, before_id, limit),
+            )
             rows = await cur.fetchall()
 
     entries: dict[UUID, HistoryEntry] = {}
@@ -227,6 +247,47 @@ async def insert_feedback(user_id: UUID, req: FeedbackRequest) -> FeedbackRespon
         query_id=req.query_id, rank=req.rank, feedback_type=feedback_type,
         comment=comment, created_at=created_at, duplicate=duplicate,
     )
+
+
+# TM11-86. The user's latest reactions with the id, genres and tags of the game
+# each was about, for the feedback profile. Only the user's own rows: hosted
+# through f.user_id, local through the query they own. A reaction with no
+# feedback_type (a legacy thumbs-up) or no game to point at is left out.
+_FEEDBACK_SIGNALS_SQL = {
+    "hosted": "select f.feedback_type::text, r.game_id, g.genres, g.tags "
+              "from public.recommendation_feedback f "
+              "join public.recommendations r on r.recommendation_id = f.recommendation_id "
+              "join public.games g on g.game_id = r.game_id "
+              "where f.user_id = %s "
+              "order by f.created_at desc limit %s",
+    "legacy": "select f.feedback_type, f.game_id, g.genres, g.tags "
+              "from recommendation_feedback f "
+              "join queries q on q.id = f.query_id "
+              "join games g on g.id = f.game_id "
+              "where q.user_id = %s and f.feedback_type is not null "
+              "order by f.created_at desc limit %s",
+}
+
+
+# The profile only fine-tunes a recommend, which answers without it: one retry,
+# not two, before giving up (PR #84 review).
+_OPTIONAL_READ_RETRY = {**_RETRY, "stop": stop_after_attempt(2)}
+
+
+@retry(**_OPTIONAL_READ_RETRY)
+async def list_feedback_signals(
+    user_id: UUID, *, limit: int,
+) -> list[tuple[str, UUID | None, list, list]]:
+    """The user's last `limit` reactions as (feedback_type, game_id, genres, tags), newest first."""
+    shape = await catalogue_shape()
+    async with connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(_FEEDBACK_SIGNALS_SQL[shape], (str(user_id), limit))
+            rows = await cur.fetchall()
+    return [
+        (t, _as_uuid(game_id), list(genres or []), list(tags or []))
+        for t, game_id, genres, tags in rows
+    ]
 
 
 # ─────────────────────────── library flow ───────────────────────────

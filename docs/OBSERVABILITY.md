@@ -256,6 +256,51 @@ jq -c 'select(.msg == "recommend.timings") | {total_ms, rank_ms, failed_stage, r
   render-logs.txt | sort -t: -k2 -n | tail -5
 ```
 
+### Load test — TM11-90
+
+The numbers above are one request at a time. `scripts/load_test_recommend.py` checks
+that the 10 seconds still hold when several people search at once. It sends the 20
+benchmark prompts to a running API with 1, 5 and 10 users in flight (20 requests
+per level). Each user waits for its answer before sending the next query. End-to-end
+time comes from the client's clock, so it includes queueing in the API. The time per
+stage comes from the `Server-Timing` header.
+
+Each query is a benchmark prompt with a run tag added, so the response cache never
+answers and every request runs the whole pipeline. A level **passes** when its p95
+end-to-end time is within 10 seconds and no request failed. A request that takes
+longer than 15 seconds counts as failed, because the web client has given up by then.
+
+```bash
+uvicorn api.main:app --port 8000                     # in one terminal
+python scripts/load_test_recommend.py                # in another
+python scripts/load_test_recommend.py --levels 1,5,10,20 --per-level 40
+```
+
+Every request is a real recommendation: it ranks with the LLM (or the offline fallback
+when the API has no LLM key) and saves a history row for the user. Run it against the
+demo account, then reset that account with `scripts/seed_demo.py`. When the API verifies
+sign-ins (TM11-131), export an access token as `GAMEGPT_LOAD_TOKEN`. The results go to
+`artifacts/sprint12/tm11-90-load-test.md` and `.json`. The script exits 1 when a level
+fails.
+
+**Results (2026-12-02):** API on a laptop at commit `3b223cf`, against the hosted
+Supabase database. No LLM key was set, so rank timed the offline fallback.
+
+| Users in flight | Requests | Failed | p50 | p95 | Verdict |
+|---|---|---|---|---|---|
+| 1 | 20 | 0 | 2.94 s | 3.22 s | PASS |
+| 5 | 20 | 0 | 2.78 s | 3.27 s | PASS |
+| 10 | 20 | 1 (502) | 2.86 s | 3.27 s | **FAIL** |
+
+With the offline rank, time was never the problem: no request came close to 10 seconds.
+The failure at 10 users is the database. Each recommend opens a new connection for each
+step, and the hosted session pooler allows 15 clients, so one request got
+`EMAXCONNSESSION` and returned 502. Opening a connection each time is also why retrieve
+(p95 1.2 s) and filter (p95 1.1 s) are over their budgets. TM11-182 tracks the fix, a
+shared connection pool. A real Gemini rank adds its own time on top. With 3.3 seconds
+already spent at p95, rank has about 6.7 seconds before a request crosses 10 seconds,
+which is less than its 7.5 second budget until the database steps get faster.
+
 ## Response cache — TM11-73
 
 The same query against the same library is answered from an in-process cache
