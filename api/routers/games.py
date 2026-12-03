@@ -32,11 +32,11 @@ import logging
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from tenacity import retry
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.db import repositories
 from api.models import GameCandidate, GameDetail
 from api.services.deduplication import DeduplicationService
@@ -64,9 +64,8 @@ async def _owned_platforms(user_id: UUID, detail: GameDetail) -> tuple[str, ...]
     responses={404: {"description": "No catalogue game with this id."},
                503: {"description": "The catalogue couldn't be read."}},
 )
-async def get_game(game_id: UUID) -> GameDetail:
+async def get_game(game_id: UUID, user_id: UUID = Depends(current_user_id)) -> GameDetail:
     """Description, genres, tags, platforms, scores and ownership for one catalogue game."""
-    user_id = UUID(get_settings().dev_user_id)
     try:
         detail = await repositories.get_game_detail(game_id)
     except Exception as exc:
@@ -102,17 +101,21 @@ class GameViewRequest(BaseModel):
 
 
 @router.post("/games/{game_id}/views", status_code=status.HTTP_204_NO_CONTENT)
-async def record_game_view(game_id: UUID, body: GameViewRequest | None = None) -> Response:
+async def record_game_view(
+    game_id: UUID,
+    body: GameViewRequest | None = None,
+    user_id: UUID = Depends(current_user_id),
+) -> Response:
     """Log that the user opened a game's detail panel. Never fails the panel.
 
-    `viewer_id` is the user the detail was read for. The log filter also stamps
-    the request's authenticated `user_id` on the line.
+    `viewer_id` is the verified user who opened it. The log filter also stamps
+    the same id as `user_id`.
     """
     log.info(
         "game.viewed",
         extra={
             "game_id": str(game_id),
-            "viewer_id": get_settings().dev_user_id,
+            "viewer_id": str(user_id),
             "source": body.source if body else None,
         },
     )

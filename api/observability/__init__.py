@@ -12,7 +12,6 @@ from api.observability.context import (
     current,
     new_request_id,
     request_id_var,
-    subject_from_bearer,
     user_id_var,
 )
 from api.observability.logging_config import configure_logging
@@ -35,6 +34,5 @@ __all__ = [
     "request_id_var",
     "sanitize_url",
     "scrub_text",
-    "subject_from_bearer",
     "user_id_var",
 ]

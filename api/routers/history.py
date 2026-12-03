@@ -25,9 +25,9 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.db import repositories
 from api.models import HistoryResponse
 from api.models.schemas import HISTORY_DEFAULT_LIMIT, HISTORY_MAX_LIMIT
@@ -100,9 +100,9 @@ async def history(
     ),
     limit: int = Query(HISTORY_DEFAULT_LIMIT, ge=1, le=HISTORY_MAX_LIMIT,
                        description="How many past queries to return, newest first."),
+    user_id: UUID = Depends(current_user_id),
 ) -> HistoryResponse:
-    """The dev user's last `limit` queries with their ranked results."""
-    user_id = UUID(get_settings().dev_user_id)
+    """The caller's last `limit` queries with their ranked results."""
     try:
         page = await history_page(
             user_id, limit=limit, cursor=cursor, q=q, since=since, until=until,

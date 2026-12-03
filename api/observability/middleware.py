@@ -36,13 +36,14 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         incoming = request.headers.get(REQUEST_ID_HEADER, "").strip()
         request_id = incoming[:64] if incoming else context.new_request_id()
 
+        # Until a route verifies the caller (api.auth.current_user_id), the line
+        # says who it would act as: the dev user locally, nobody once sign-ins
+        # are verified. The token is never read here, so a log line can't name
+        # a user the API didn't check.
         settings = get_settings()
-        subject = context.subject_from_bearer(request.headers.get("authorization"))
-        if subject:
-            user_id, auth = subject, "jwt-unverified"
+        if settings.supabase_url:
+            user_id, auth = None, "anonymous"
         else:
-            # No auth layer yet: every router acts as the seeded dev user, so
-            # the log should say that rather than imply a real session.
             user_id, auth = settings.dev_user_id, "dev"
 
         # Set, never reset. uvicorn runs each request in its own asyncio task,
@@ -64,6 +65,11 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             response.headers[REQUEST_ID_HEADER] = request_id
             return response
         finally:
+            # The route runs in its own task, so its context changes don't reach
+            # here; request.state does.
+            if hasattr(request.state, "user_id"):
+                context.user_id_var.set(request.state.user_id)
+                context.auth_source_var.set(request.state.auth_source)
             if request.url.path not in _QUIET_PATHS:
                 log.info(
                     "request.complete",

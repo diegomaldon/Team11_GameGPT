@@ -6,6 +6,8 @@
 // - History: "history temporarily unavailable", and "suggest trying again shortly".
 //   The database retries twice before failing, so a timeout reads the same.
 // - Detail: the game's data couldn't be retrieved, so say so and offer a retry.
+// - TM11-131: a 401 means the API couldn't verify the sign-in. Waiting won't fix it,
+//   so every surface asks the user to sign in again instead.
 //
 // The error's own text is never shown: it can carry hosts, URLs or keys.
 
@@ -51,8 +53,15 @@ const SEARCH_TIMED_OUT: FailureCopy = {
   message: `The recommender took too long to answer. ${RETRY_HINT}`,
 };
 
+const SESSION_ENDED: FailureState = {
+  title: "Your session has ended",
+  message: "Sign in again to continue.",
+  retryAfterSeconds: 0,
+};
+
 /** The title and message for `error` on `surface`. */
 export function describeFailure(error: unknown, surface: FailureSurface): FailureState {
+  if (error instanceof ApiError && error.status === 401) return SESSION_ENDED;
   const isTimeout = error instanceof ApiError && error.code === REQUEST_TIMEOUT_CODE;
   const copy = surface === "search" && isTimeout ? SEARCH_TIMED_OUT : UNAVAILABLE[surface];
   return { ...copy, retryAfterSeconds: RETRY_ESTIMATE_SECONDS };

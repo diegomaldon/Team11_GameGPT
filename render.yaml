@@ -18,6 +18,11 @@ services:
       # in the dashboard (sync: false = not committed to the blueprint).
       - key: DEV_USER_ID
         sync: false
+      # TM11-131: the API verifies sign-ins and won't start without one of these.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: GEMINI_API_KEY

@@ -31,9 +31,9 @@ import time
 from typing import Awaitable, TypeVar
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.models import RecommendRequest, RecommendResponse
 from api.observability.stage_timings import SERVER_TIMING_HEADER, StageTimings
 from api.services import (
@@ -104,10 +104,11 @@ async def _feedback_profile(user_id: UUID) -> FeedbackProfile:
 
 @router.post("/recommend", response_model=RecommendResponse)
 async def recommend(
-    req: RecommendRequest, background_tasks: BackgroundTasks, response: Response
+    req: RecommendRequest,
+    background_tasks: BackgroundTasks,
+    response: Response,
+    user_id: UUID = Depends(current_user_id),
 ) -> RecommendResponse:
-    settings = get_settings()
-    user_id = UUID(settings.dev_user_id)
 
     dedup = DeduplicationService()
     pipeline = RAGPipeline(
