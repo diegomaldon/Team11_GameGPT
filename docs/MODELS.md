@@ -56,7 +56,7 @@ table.
 | REQ016 | Provide Recommendation Feedback | Not interested, Already played, Add to wishlist, optional comment | Met |
 | REQ037 | View Past Recommendations | History page with paging, filters and Run again (TM11-84/85/87) | Met |
 | REQ038 | Persistent Preferences | Library, history and feedback are stored; feedback tunes retrieval (TM11-86) | Met |
-| REQ039 | No Installation Required | Web app live on Vercel; the API isn't hosted, so it shows sample data | Partly met |
+| REQ039 | No Installation Required | Web app on Vercel (https://team11-gamegpt.vercel.app), API on Render (https://gamegpt-api.onrender.com). The free Render plan sleeps after 15 idle minutes | Met |
 | REQ040 | Timely Results | p95 3.3 s at 5 users with the offline rank; 1 in 20 fails at 10 (TM11-182) | Partly met |
 | REQ041 | Transparent Privacy Policy | Not shared with third parties (TM11-91); policy not shown at registration | Partly met, note 2 |
 

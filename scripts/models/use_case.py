@@ -105,7 +105,7 @@ s.text(qx + 10, qy + 18, "Quality use cases from CIS453 (tracked as requirements
        weight="bold")
 q = [
     "Receive Results in <10s (REQ040): partly, p95 3.3 s at 5 users",
-    "Access Platform via Web Browser (REQ039): partly, API not hosted",
+    "Access Platform via Web Browser (REQ039): met, web on Vercel, API on Render",
     "Persist Preferences Across Sessions (REQ038): met",
     "Secure Data Handling (REQ041): met, RLS + verified JWTs",
     "No Third-Party Data Sharing (REQ041): met, TM11-91 review",

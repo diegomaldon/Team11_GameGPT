@@ -162,7 +162,7 @@
 <rect x="270.0" y="965.0" width="420.0" height="150.0" rx="0" fill="#fffdf2" stroke="#a0aec0" stroke-width="1.2"/>
 <text x="280.0" y="983.0" font-size="11.5" text-anchor="start" font-weight="bold" fill="#1a202c">Quality use cases from CIS453 (tracked as requirements)</text>
 <text x="282.0" y="1005.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• Receive Results in &lt;10s (REQ040): partly, p95 3.3 s at 5 users</text>
-<text x="282.0" y="1023.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• Access Platform via Web Browser (REQ039): partly, API not hosted</text>
+<text x="282.0" y="1023.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• Access Platform via Web Browser (REQ039): met, web on Vercel, API on Render</text>
 <text x="282.0" y="1041.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• Persist Preferences Across Sessions (REQ038): met</text>
 <text x="282.0" y="1059.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• Secure Data Handling (REQ041): met, RLS + verified JWTs</text>
 <text x="282.0" y="1077.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">• No Third-Party Data Sharing (REQ041): met, TM11-91 review</text>
