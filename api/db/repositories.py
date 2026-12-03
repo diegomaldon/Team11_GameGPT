@@ -11,6 +11,7 @@ router can turn it into a structured response instead of looping pointlessly.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 from uuid import UUID
 
@@ -75,24 +76,33 @@ _SAVE_RESULTS_SQL = {
 # no saved results still comes back, with nulls in the result columns. Each
 # result's time is the row's own (TM11-69): generated_at hosted, created_at in
 # the local slice, which has no generated_at column.
+#
+# TM11-85: paged by keyset. Queries are ordered (created_at desc, id desc), and a
+# later page asks for those strictly before the last one it has, so a search
+# saved mid-paging can't shift or repeat an entry. With no cursor, both cursor
+# params are null and every query qualifies.
 _LIST_HISTORY_SQL = {
     "hosted": "select q.query_id, q.query_text, q.created_at, "
               "r.rank, r.game_id, g.title, r.explanation, g.steam_appid, r.generated_at "
               "from (select query_id, query_text, created_at from public.queries "
-              "where user_id = %s order by created_at desc limit %s) q "
+              "where user_id = %s "
+              "and (%s::timestamptz is null or (created_at, query_id) < (%s::timestamptz, %s::uuid)) "
+              "order by created_at desc, query_id desc limit %s) q "
               "left join public.recommendations r on r.query_id = q.query_id "
               "left join public.games g on g.game_id = r.game_id "
-              "order by q.created_at desc, q.query_id, r.rank",
+              "order by q.created_at desc, q.query_id desc, r.rank",
     # The local slice still copies the title. Prefer the catalogue's, so both
     # shapes read the game's current title.
     "legacy": "select q.id, q.text, q.created_at, "
               "r.rank, r.game_id, coalesce(g.title, r.title), r.reason, g.steam_appid, "
               "r.created_at "
               "from (select id, text, created_at from queries "
-              "where user_id = %s order by created_at desc limit %s) q "
+              "where user_id = %s "
+              "and (%s::timestamptz is null or (created_at, id) < (%s::timestamptz, %s::uuid)) "
+              "order by created_at desc, id desc limit %s) q "
               "left join recommendations r on r.query_id = q.id "
               "left join games g on g.id = r.game_id "
-              "order by q.created_at desc, q.id, r.rank",
+              "order by q.created_at desc, q.id desc, r.rank",
 }
 
 
@@ -129,12 +139,22 @@ async def save_query_history(
 
 
 @retry(**_RETRY)
-async def list_query_history(user_id: UUID, *, limit: int) -> list[HistoryEntry]:
-    """The user's last `limit` queries, newest first, each with its results best first."""
+async def list_query_history(
+    user_id: UUID, *, limit: int, before: tuple[datetime, UUID] | None = None,
+) -> list[HistoryEntry]:
+    """The user's `limit` newest queries, each with its results best first.
+
+    `before` is a (created_at, query_id) position (TM11-85): only queries older
+    than it come back, in the same order, so pages never overlap or skip.
+    """
     shape = await catalogue_shape()
+    before_at, before_id = (before[0], str(before[1])) if before else (None, None)
     async with connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(_LIST_HISTORY_SQL[shape], (str(user_id), limit))
+            await cur.execute(
+                _LIST_HISTORY_SQL[shape],
+                (str(user_id), before_at, before_at, before_id, limit),
+            )
             rows = await cur.fetchall()
 
     entries: dict[UUID, HistoryEntry] = {}

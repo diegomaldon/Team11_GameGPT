@@ -102,6 +102,8 @@ class RecommendResponse(BaseModel):
 
 # ─────────────────────────── /api/history (TM11-64) ───────────────────────────
 
+# TM11-85: the documented page size. A page is 20 queries unless the client asks
+# for another size up to 50; `next_cursor` fetches the page after it.
 HISTORY_DEFAULT_LIMIT = 20
 HISTORY_MAX_LIMIT = 50
 
@@ -131,9 +133,13 @@ class HistoryEntry(BaseModel):
 
 
 class HistoryResponse(BaseModel):
-    """Body returned from GET /api/history."""
+    """Body returned from GET /api/history: one page of past queries (TM11-85)."""
 
     items: list[HistoryEntry] = Field(..., description="Newest first.")
+    next_cursor: Optional[str] = Field(
+        default=None,
+        description="Pass back as `cursor` for the next, older page. Null on the last page.",
+    )
 
 
 # ─────────────────────────── /api/feedback ───────────────────────────
