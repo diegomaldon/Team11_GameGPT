@@ -59,6 +59,9 @@ export function Spotlight({ onFindLike }: { onFindLike: (title: string) => void 
       </div>
 
       <div
+        // TM11-99: a slide is a group (the ARIA carousel pattern). Without a role its
+        // label and roledescription were invalid and screen readers ignored them.
+        role="group"
         aria-roledescription="slide"
         aria-label={`${index + 1} of ${SPOTLIGHT.length}`}
         aria-live={rotating ? "off" : "polite"}
