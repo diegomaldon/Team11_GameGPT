@@ -547,7 +547,7 @@ clears feedback the demo account left on other users' recommendations.
 The demo user has to exist before the first reset:
 1. Sign up in the web app with the team's demo email.
 2. Copy its user id from Supabase → Authentication → Users.
-3. Set that id as `DEV_USER_ID`, both in Render and in your `.env`.
+3. Set that id as `DEV_USER_ID` in your `.env`, and in Render until TM11-131 is deployed.
 
 Without that user, the script exits 2 and says so. If a demo game is missing from the
 hosted catalogue, it's left out and named in the output, and `--check` then exits 1.

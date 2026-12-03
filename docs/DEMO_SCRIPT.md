@@ -12,9 +12,11 @@ end-to-end test covers: sign in, library, search, a pick's detail, feedback, His
 
 ## Before the day
 
-- **The demo account exists on hosted Supabase**, and its id is `DEV_USER_ID` in Render
-  and in the presenting laptop's `.env`. See
+- **The demo account exists on hosted Supabase**, and its id is `DEV_USER_ID` in the
+  laptop's `.env`, which is what `seed_demo.py` resets. See
   [RUNBOOK.md, Resetting the demo account](RUNBOOK.md#resetting-the-demo-account-tm11-22).
+  Render's `DEV_USER_ID` only matters until TM11-131 is deployed. After that the API
+  verifies the signed-in user's token and never runs in dev mode.
 - **The presenting laptop can run the stack locally** (RUNBOOK
   [Full local setup](RUNBOOK.md#full-local-setup)). That's the second fallback below, and
   it's no help if it's set up for the first time on the day.
@@ -29,27 +31,38 @@ Run these an hour or so before presenting, in order. Each has to come back clean
 
 ```bash
 # 1. Put the hosted demo account back to the seeded state (the library, 3 past
-#    searches and 5 feedback rows), then check it. --check is read-only; exit 0 = complete.
-python scripts/seed_demo.py --hosted --reset
-python scripts/seed_demo.py --hosted --check
+#    searches and 5 feedback rows). The reset rewrites whichever account DEV_USER_ID
+#    names, so look before writing:
+python scripts/seed_demo.py --hosted --check        # read-only; prints the target's email
+#    Stop unless the printed email is the demo account's. Then:
+python scripts/seed_demo.py --hosted --reset --yes  # refuses to write without --yes
+python scripts/seed_demo.py --hosted --check        # exit 0 = complete
 
 # 2. Walk the demo path against the deployed API. This also wakes Render, which
 #    sleeps after ~15 idle minutes. After TM11-131 is deployed, export the demo
-#    account's access token first: export GAMEGPT_DEMO_TOKEN=...
+#    account's access token first (how to get it is below the block).
+export GAMEGPT_DEMO_TOKEN=...
 python scripts/demo_preflight.py --api https://<render-url> \
   --out artifacts/sprint12/tm11-94-preflight.md
 ```
+
+**Getting the token.** Sign in as the demo account on the Vercel URL, open dev tools
+→ Application → Local Storage → the site, and copy `access_token` out of the
+`sb-<ref>-auth-token` entry's JSON. Supabase access tokens expire after about an hour,
+so copy it right after signing in and run the preflight straight away. A token that
+has expired shows up as a library FAIL with HTTP 401, and the preflight stops there.
 
 `demo_preflight.py` checks, against the deployed API:
 
 | Check | Passes when | If it fails |
 |---|---|---|
 | wake | `/api/health` answers within 2 minutes | Render is down: see [If something fails](#if-something-fails) |
-| library | the demo library has its 7 games, Stardew Valley among them | rerun step 1 |
+| library | the demo library has its 7 games, Stardew Valley among them | rerun step 1. On HTTP 401 or 403, copy a fresh token |
 | search | the demo query answers within 10 s (REQ040) with picks, none of them owned | use the fallbacks |
 | history | the past searches are there | rerun step 1 |
 
-It warns, without failing, if the search was ranked by the offline fallback instead
+A check that gets a page that isn't JSON (a proxy, or Render's wake page) fails with
+"non-JSON response" instead of crashing. It warns, without failing, if the search was ranked by the offline fallback instead
 of the LLM. The demo still works then, but every reason opens by quoting the query.
 Check `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` on Render. Its search is a real one,
 so it adds one search to the demo account's History, which reads as the morning's
@@ -80,7 +93,7 @@ table).
 | 1 | Sign in as the demo account (already signed in from the morning: start on Discover) | Email and Google sign-in through Supabase. The session survives a refresh | 0:20 | 0.5 s |
 | 2 | **Library** | The library came from linking Steam: 7 games with playtime. Point at **Stardew Valley**, it matters in a moment. Steam, Xbox, CSV and manual entry all land here | 0:40 | 0.6 s |
 | 3 | **Discover**: type *a cozy farming game to play with friends*, press Find games | It embeds the request, retrieves similar games with pgvector, drops everything owned, and the LLM ranks three and says why. Stardew Valley is the obvious answer, and it's left out because it's already owned (REQ007) | 1:30 | 0.1 s after the click (1.3 s with typing) |
-| 4 | Open the first pick's details | Score, developer, genres and tags, why it fits, and where to buy | 0:40 | < 0.1 s |
+| 4 | Let the cards sit for a beat while you read one reason aloud, then open the first pick's details | Score, developer, genres and tags, why it fits, and where to buy | 0:40 | < 0.1 s, from Discover's prefetch (see below) |
 | 5 | On the third pick, press **Not interested**, then Save | Feedback is stored per pick and feeds back into retrieval (TM11-86) | 0:40 | 0.1 s |
 | 6 | **History** | Every search is kept with the games it found, newest first. Open any game from here | 0:30 | 0.5 s |
 | 7 | Closing slide | What's measured: the latency results (TM11-90) and the test counts from the final report | 0:30 | – |
@@ -92,6 +105,12 @@ most of it the hosted database's connections. A real LLM call adds to that. The
 preflight's search time is the number to expect, so say it out loud while the
 spinner runs: "under ten seconds is a requirement, and this one usually takes about
 N".
+
+**Opening a pick.** The detail panel loads `GET /api/games/{id}`, and Discover starts
+that request as soon as the cards appear. Locally it was already done by the click,
+so the measured time is a cache hit. Against hosted, each of those requests takes
+about 2 s, so opening a pick the instant the cards land can briefly show the loading
+skeleton. Reading one reason out first covers it.
 
 The measured column comes from `artifacts/sprint12/tm11-94-demo/timings.json`. The run's
 picks were Don't Starve Together, Valheim and Rust. With the LLM ranking they may
