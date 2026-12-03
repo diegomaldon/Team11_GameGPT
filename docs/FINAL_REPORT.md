@@ -171,7 +171,29 @@ end to end, not in the last week.
 
 ### Noah Merhai
 
-*To be written by Noah.*
+**Owned:** the first walking skeleton (UI to API), the metadata client's rate limiting and
+retries, and purchase-link enrichment (TM11-37). On the library side: Steam OpenID linking
+(TM11-44), import progress (TM11-49) and Xbox account linking (TM11-53, ADR 0001). The
+retrieval pipeline: the vector index and incremental re-embedding (TM11-40, 41, ADR 0002),
+semantic search (TM11-42), query parsing (TM11-62, 160) and hybrid retrieval (TM11-65).
+Ranking quality and resilience: explanation quality (TM11-70, 166), retry and graceful
+degradation (TM11-72), the response cache (TM11-73), and detail-panel retries with
+page-view logging (TM11-79). In Sprint 12: the coverage gate (TM11-98), the deployment
+runbook and demo reset (TM11-22), the scheduled catalogue refresh (TM11-100) and the final
+security review (TM11-91). Scrum master for Sprints 3, 7 and 11.
+
+**Went well:** measuring before tuning. The retrieval benchmark pointed straight at the
+query-parser gaps that TM11-160 closed, and per-stage timings told us where the 10-second
+budget went. Reviews paid off too: they caught bugs before merge, such as an algorithm
+mismatch that returned 500s in the JWT check and rejected games coming back in
+feedback weighting. Dry-running the security migration on the hosted database, inside a
+transaction that was rolled back, meant tightening the grants couldn't break the app.
+
+**Would change:** I'd run the security review much earlier. The over-broad database grants
+had been there since Sprint 1, and the hosted schema was missing three migrations that
+nobody noticed until the final review. I'd also fill in each story's acceptance criteria at
+planning rather than when opening the PR, and check open PRs for overlapping files before
+starting, which would have avoided the rebase on TM11-79.
 
 ## Team review
 
