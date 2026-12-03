@@ -504,10 +504,10 @@ next merge ships it again.
 
 | Piece | Roll back | Then |
 |-------|-----------|------|
-| API | Render → `gamegpt-api` → **Events** → the last good deploy → **Rollback** | open a PR with `git revert <sha>`, and check `/api/health` reports the good commit |
-| Web | Vercel → **Deployments** → the last good Production deployment → **⋯ → Promote to Production** (Instant Rollback) | the same revert PR; Vercel deploys it as usual |
+| API | Render → `gamegpt-api` → **Deploys** → the last good deploy → **Rollback**. This turns auto-deploy off; turn it back on (Settings → Auto-Deploy) once the revert is on `main` | open a PR with `git revert <sha>`, and check `/api/health` reports the good commit |
+| Web | Vercel → **Deployments** → the last good Production deployment → **⋯ → Promote to Production** (Instant Rollback). Afterwards new deployments no longer get the production domain; promote the revert's deployment, or undo the rollback, to resume | the same revert PR; Vercel deploys it as usual |
 | Database | Migrations are forward-only. Write a new guarded migration that undoes the change, and run it in the SQL Editor | If data was lost, restore from Supabase **Database → Backups** (what's kept depends on the plan). Before a risky migration, dump the tables it touches: `pg_dump "$DATABASE_URL" -t public.<table> > before.sql` |
-| Demo data | `python scripts/seed_demo.py --hosted --reset` | `--hosted --check` exits 0 |
+| Demo data | `python scripts/seed_demo.py --hosted --reset --yes` | `--hosted --check` exits 0 |
 
 Rolling back the API or web leaves the database alone. That's safe as long as the newer
 schema contains everything the older code uses. Every migration so far is written that
@@ -519,8 +519,9 @@ rehearsal or someone's testing:
 
 ```bash
 # .env: DATABASE_URL = the Session pooler URI, DEV_USER_ID = the demo user's id
-python scripts/seed_demo.py --hosted --reset
-python scripts/seed_demo.py --hosted --check    # read-only; exit 0 = complete
+python scripts/seed_demo.py --hosted --check          # read-only: prints the target account's email
+python scripts/seed_demo.py --hosted --reset --yes    # only once that email is the demo account
+python scripts/seed_demo.py --hosted --check          # exit 0 = complete
 ```
 
 `--reset` first deletes `DEV_USER_ID`'s queries, then its owned games and linked accounts.
@@ -536,6 +537,11 @@ Without `--reset`, the same rows are upserted in place, so a rerun adds nothing.
 It never touches another user's rows, the schema, or the catalogue (that's TM11-159's).
 It doesn't create the user either, because hosted users belong to Supabase Auth. It also
 refuses to write without `--hosted`, and `--hosted` refuses a local database.
+
+It also prints the target account's email before doing anything, and won't write without
+`--yes`. Every signed-up user has a `public.users` row, so a wrong `DEV_USER_ID` in your
+`.env` would otherwise rewrite a real account. Check the printed email first. The reset also
+clears feedback the demo account left on other users' recommendations.
 
 The demo user has to exist before the first reset:
 1. Sign up in the web app with the team's demo email.

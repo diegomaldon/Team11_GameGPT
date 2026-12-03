@@ -35,6 +35,7 @@ seed_demo = load_script()
 class FakeCursor:
     def __init__(self, *, hosted: bool = False, vector_384: bool = False,
                  counts: tuple[int, ...] | None = None, user_exists: bool = True,
+                 email: str = "demo@gamegpt.app",
                  catalogue: set[int] | None = None) -> None:
         self.statements: list[tuple[str, object]] = []
         self.hosted = hosted
@@ -42,6 +43,7 @@ class FakeCursor:
         # Hosted (TM11-22): whether the demo user signed up, and which demo appids
         # the hosted catalogue has. Every one, unless a test says otherwise.
         self.user_exists = user_exists
+        self.email = email
         self.catalogue = seed_demo.demo_appids() if catalogue is None else catalogue
         self.account_id = uuid4()
         self.counts = counts or tuple(
@@ -69,7 +71,7 @@ class FakeCursor:
         if "format_type" in self._last:
             return (self.vector_384,)
         if "from public.users" in self._last:
-            return (self.user_exists,)
+            return (self.email,) if self.user_exists else None
         if "returning platform_account_id" in self._last:
             return (self.account_id,)
         return self.counts
@@ -283,11 +285,12 @@ def top_level(cur: FakeCursor, verb: str) -> list[tuple[str, object]]:
 def test_hosted_reset_puts_the_whole_demo_account_back(fake_db):
     fake_db.cur.hosted = True
 
-    assert run(["--hosted", "--reset"]) == 0
+    assert run(["--hosted", "--reset", "--yes"]) == 0
 
     cur = fake_db.cur
     deleted = [sql.split()[2] for sql, _ in top_level(cur, "delete from")]
-    assert deleted == ["public.queries", "public.owned_games", "public.platform_accounts"]
+    assert deleted == ["public.recommendation_feedback", "public.queries",
+                       "public.owned_games", "public.platform_accounts"]
     assert cur.ran("insert into public.platform_accounts")
     [(_, owned_rows)] = cur.ran("insert into public.owned_games")
     assert len(owned_rows) == len(seed_demo.DEMO_LIBRARY)
@@ -302,7 +305,7 @@ def test_hosted_reset_puts_the_whole_demo_account_back(fake_db):
 def test_hosted_touches_only_the_demo_users_rows_never_the_schema_or_catalogue(fake_db):
     fake_db.cur.hosted = True
 
-    run(["--hosted", "--reset"])
+    run(["--hosted", "--reset", "--yes"])
 
     cur = fake_db.cur
     assert fake_db.catalogue_upserts == []
@@ -317,7 +320,7 @@ def test_hosted_touches_only_the_demo_users_rows_never_the_schema_or_catalogue(f
 def test_hosted_every_write_is_an_upsert_so_a_rerun_adds_nothing(fake_db):
     fake_db.cur.hosted = True
 
-    assert run(["--hosted"]) == 0
+    assert run(["--hosted", "--yes"]) == 0
 
     assert top_level(fake_db.cur, "delete from") == []  # no reset asked for
     for sql, _ in top_level(fake_db.cur, "insert into"):
@@ -327,7 +330,7 @@ def test_hosted_every_write_is_an_upsert_so_a_rerun_adds_nothing(fake_db):
 def test_hosted_thumbs_become_feedback_types(fake_db):
     fake_db.cur.hosted = True
 
-    run(["--hosted"])
+    run(["--hosted", "--yes"])
 
     rows = [row for _, rows in fake_db.cur.ran("insert into public.recommendation_feedback")
             for row in rows]
@@ -367,7 +370,7 @@ def test_hosted_games_missing_from_the_catalogue_are_left_out_and_named(fake_db,
     fake_db.cur.hosted = True
     fake_db.cur.catalogue = seed_demo.demo_appids() - {620}  # no Portal 2
 
-    assert run(["--hosted"]) == 0
+    assert run(["--hosted", "--yes"]) == 0
 
     [(_, owned_rows)] = fake_db.cur.ran("insert into public.owned_games")
     assert len(owned_rows) == len(seed_demo.DEMO_LIBRARY) - 1
@@ -377,3 +380,58 @@ def test_hosted_games_missing_from_the_catalogue_are_left_out_and_named(fake_db,
 def test_hosted_reset_and_check_cannot_be_combined():
     with pytest.raises(SystemExit):
         seed_demo._parse_args(["--hosted", "--reset", "--check"])
+
+
+# ─────────────────────────── the --yes guard (PR #80 and #92 reviews) ───────────────────────────
+
+
+def test_hosted_writes_stop_without_yes_after_naming_the_target(fake_db, capsys):
+    fake_db.cur.hosted = True
+
+    assert run(["--hosted", "--reset"]) == 2
+
+    out = capsys.readouterr().out
+    assert "target account demo@gamegpt.app" in out
+    assert "rerun with --yes" in out
+    assert not top_level(fake_db.cur, "delete") and not top_level(fake_db.cur, "insert")
+    assert fake_db.commits == 0
+
+
+def test_a_plain_hosted_seed_also_needs_yes(fake_db):
+    fake_db.cur.hosted = True
+
+    assert run(["--hosted"]) == 2
+    assert not top_level(fake_db.cur, "insert")
+
+
+def test_the_target_email_is_printed_before_any_write(fake_db, capsys):
+    fake_db.cur.hosted = True
+    fake_db.cur.email = "someone.real@syr.edu"
+
+    run(["--hosted", "--reset", "--yes"])
+
+    out = capsys.readouterr().out
+    assert out.index("target account someone.real@syr.edu") < out.index("hosted account")
+
+
+def test_check_names_the_target_and_needs_no_yes(fake_db, capsys):
+    fake_db.cur.hosted = True
+
+    assert run(["--hosted", "--check"]) == 0
+    assert "target account demo@gamegpt.app" in capsys.readouterr().out
+
+
+def test_reset_clears_feedback_the_demo_user_left_on_other_users_recommendations(fake_db):
+    fake_db.cur.hosted = True
+
+    run(["--hosted", "--reset", "--yes"])
+
+    [(sql, params)] = [(s, p) for s, p in top_level(fake_db.cur, "delete from")
+                       if "recommendation_feedback" in s]
+    assert "where user_id = %s" in sql
+    assert params == (seed_demo.get_settings().dev_user_id,)
+
+
+def test_yes_is_ignored_by_the_local_seed(fake_db):
+    # The guard is about hosted accounts; the local slice seeds as before.
+    assert run(["--yes"]) == 0
