@@ -61,10 +61,10 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AC-01: history listed most recent first with query text, titles and timestamp", () => {
-  it("asks for the API's full page of 50", async () => {
+  it("asks for the first page of 20 (TM11-85)", async () => {
     render(<HistoryPage />);
     await screen.findAllByTestId("history-entry");
-    expect(getHistory).toHaveBeenCalledWith(50);
+    expect(getHistory).toHaveBeenCalledWith(20);
   });
 
   it("puts the newest search first", async () => {
@@ -100,16 +100,10 @@ describe("AC-01: history listed most recent first with query text, titles and ti
     expect(await screen.findByText("2 searches")).toBeTruthy();
   });
 
-  it("says 'most recent' when the API returns a full page of 50", async () => {
-    const full = Array.from({ length: 50 }, (_, i) => ({
-      query_id: `q-${i}`,
-      query: `search ${i}`,
-      created_at: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString(),
-      recommendations: [],
-    }));
-    vi.mocked(getHistory).mockResolvedValueOnce({ items: full });
+  it("says 'most recent' while older pages remain", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(page(0, 20, "cursor-1"));
     render(<HistoryPage />);
-    expect(await screen.findByText("Your 50 most recent searches")).toBeTruthy();
+    expect(await screen.findByText("Your 20 most recent searches")).toBeTruthy();
   });
 
   it("says when a search saved no games", async () => {
@@ -192,5 +186,91 @@ describe("Rainy day: history can't be read", () => {
 
     await waitFor(() => expect(getHistory).toHaveBeenCalledTimes(2));
     expect(await screen.findAllByTestId("history-entry")).toHaveLength(1);
+  });
+});
+
+/** Searches `from`..`from + count - 1`, newest first, as one API page. */
+function page(from: number, count: number, next_cursor: string | null): HistoryResponse {
+  return {
+    items: Array.from({ length: count }, (_, k) => {
+      const i = from + k;
+      return {
+        query_id: `q-${i}`,
+        query: `search ${i}`,
+        created_at: new Date(Date.UTC(2026, 11, 1, 12, 0) - i * 60_000).toISOString(),
+        recommendations: [],
+      };
+    }),
+    next_cursor,
+  };
+}
+
+describe("TM11-85: loading older pages", () => {
+  it("appends the next page with the cursor the last one returned", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 20, "cursor-1"))
+      .mockResolvedValueOnce(page(20, 20, "cursor-2"));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("Your 20 most recent searches");
+
+    await user.click(screen.getByRole("button", { name: "Load older searches" }));
+
+    expect(await screen.findByText("Your 40 most recent searches")).toBeTruthy();
+    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1");
+    const queries = entries().map((e) => e.querySelector("q")?.textContent);
+    expect(queries).toEqual(Array.from({ length: 40 }, (_, i) => `search ${i}`));
+  });
+
+  it("drops the button on the last page and counts the whole history", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 20, "cursor-1"))
+      .mockResolvedValueOnce(page(20, 5, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await user.click(await screen.findByRole("button", { name: "Load older searches" }));
+
+    expect(await screen.findByText("25 searches")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load older searches" })).toBeNull();
+  });
+
+  it("shows no button when everything fits on the first page", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(page(0, 3, null));
+    render(<HistoryPage />);
+    expect(await screen.findByText("3 searches")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load older searches" })).toBeNull();
+  });
+
+  it("walks 120 searches in order with no repeats", async () => {
+    const pages = [page(0, 20, "c1"), page(20, 20, "c2"), page(40, 20, "c3"),
+      page(60, 20, "c4"), page(80, 20, "c5"), page(100, 20, null)];
+    pages.forEach((p) => vi.mocked(getHistory).mockResolvedValueOnce(p));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("Your 20 most recent searches");
+    for (let n = 40; n <= 120; n += 20) {
+      await user.click(screen.getByRole("button", { name: "Load older searches" }));
+      await screen.findByText(n === 120 ? "120 searches" : `Your ${n} most recent searches`);
+    }
+    const queries = entries().map((e) => e.querySelector("q")?.textContent);
+    expect(queries).toEqual(Array.from({ length: 120 }, (_, i) => `search ${i}`));
+    expect(new Set(queries).size).toBe(120);
+  });
+
+  it("keeps the list when an older page fails, and Try again loads it", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 20, "cursor-1"))
+      .mockRejectedValueOnce(new ApiError("GET /api/history failed", 503))
+      .mockResolvedValueOnce(page(20, 2, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await user.click(await screen.findByRole("button", { name: "Load older searches" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(entries()).toHaveLength(20); // what was shown stays
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByText("22 searches")).toBeTruthy();
+    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1");
   });
 });

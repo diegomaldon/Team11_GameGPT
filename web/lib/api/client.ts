@@ -171,14 +171,19 @@ export async function getLibrary(): Promise<LibraryResponse> {
   )) as LibraryResponse;
 }
 
-/** GET /api/history — the user's past searches, newest first (REQ037). */
-export async function getHistory(limit = 20): Promise<HistoryResponse> {
+/**
+ * GET /api/history — one page of the user's past searches, newest first (REQ037).
+ * Pass the previous page's `next_cursor` as `cursor` for the next, older page; it is
+ * null on the last page (TM11-85).
+ */
+export async function getHistory(limit = 20, cursor?: string | null): Promise<HistoryResponse> {
   if (USE_FIXTURES) {
     await sleep(300);
-    return fixtureGetHistory(limit);
+    return fixtureGetHistory(limit, cursor);
   }
+  const query = `limit=${encodeURIComponent(limit)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
   return (await request<HistoryResponse>(
-    `/api/history?limit=${encodeURIComponent(limit)}`,
+    `/api/history?${query}`,
     {},
     { timeoutMs: READ_TIMEOUT_MS },
   )) as HistoryResponse;

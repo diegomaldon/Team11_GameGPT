@@ -2,7 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryEntry } from "@/lib/api/types";
 import {
-  HISTORY_PAGE_LIMIT,
+  HISTORY_PAGE_SIZE,
+  appendPage,
   historyCountText,
   isValidTimestamp,
   newestFirst,
@@ -54,8 +55,8 @@ describe("newestFirst (AC-01: most recent first)", () => {
     expect(input.map((e) => e.query_id)).toEqual(["old", "new"]);
   });
 
-  it("asks for the API's maximum page of 50", () => {
-    expect(HISTORY_PAGE_LIMIT).toBe(50);
+  it("pages 20 at a time, the API's documented page size (TM11-85)", () => {
+    expect(HISTORY_PAGE_SIZE).toBe(20);
   });
 });
 
@@ -89,16 +90,16 @@ describe("searchedAt (AC-01: timestamp)", () => {
   });
 });
 
-describe("historyCountText (PR #77 review: the list stops at 50)", () => {
-  it("counts one and several searches", () => {
+describe("historyCountText (PR #77 review, TM11-85)", () => {
+  it("counts one and several searches when that's all of them", () => {
     expect(historyCountText(1)).toBe("1 search");
     expect(historyCountText(2)).toBe("2 searches");
     expect(historyCountText(49)).toBe("49 searches");
   });
 
-  it("says 'most recent' at the page limit, since older searches may exist", () => {
-    expect(historyCountText(50)).toBe("Your 50 most recent searches");
-    expect(historyCountText(80, 50)).toBe("Your 50 most recent searches");
+  it("says 'most recent' while older pages remain", () => {
+    expect(historyCountText(20, true)).toBe("Your 20 most recent searches");
+    expect(historyCountText(40, true)).toBe("Your 40 most recent searches");
   });
 });
 
@@ -107,5 +108,19 @@ describe("isValidTimestamp", () => {
     expect(isValidTimestamp("2026-11-03T15:00:00Z")).toBe(true);
     expect(isValidTimestamp("garbage")).toBe(false);
     expect(isValidTimestamp("")).toBe(false);
+  });
+});
+
+describe("appendPage (TM11-85)", () => {
+  it("adds an older page after what's shown", () => {
+    const shown = [entry("a", "2026-11-20T10:00:00Z"), entry("b", "2026-11-19T10:00:00Z")];
+    const older = [entry("c", "2026-11-18T10:00:00Z")];
+    expect(appendPage(shown, older).map((e) => e.query_id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("never shows a search twice, even if a retried page repeats one", () => {
+    const shown = [entry("a", "2026-11-20T10:00:00Z"), entry("b", "2026-11-19T10:00:00Z")];
+    const older = [entry("b", "2026-11-19T10:00:00Z"), entry("c", "2026-11-18T10:00:00Z")];
+    expect(appendPage(shown, older).map((e) => e.query_id)).toEqual(["a", "b", "c"]);
   });
 });

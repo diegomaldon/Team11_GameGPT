@@ -5,10 +5,12 @@
 // and closing it returns focus to that game. A player with no history is pointed to
 // Discover for a first search.
 //
-// Reads GET /api/history (TM11-64) at the API's limit of 50; TM11-85 adds paging and
-// TM11-87 filters and re-running a query. A failed or timed-out read shows TM11-77's
+// Reads GET /api/history (TM11-64) a page of 20 at a time (TM11-85). "Load older
+// searches" appends the next page using the cursor the last one returned; it's gone
+// once the API says there are no more. A failed or timed-out first read shows TM11-77's
 // "history temporarily unavailable" state with Try again (the View Past
-// Recommendations rainy-day path).
+// Recommendations rainy-day path); a failed older page keeps the list and offers a
+// retry beside it. TM11-87 adds filters and re-running a query.
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -16,8 +18,13 @@ import { getHistory } from "@/lib/api/client";
 import type { HistoryEntry } from "@/lib/api/types";
 import { describeFailure, type FailureState } from "@/lib/api/failureState";
 import type { DetailTarget } from "@/lib/discover/gameDetail";
-import { HISTORY_PAGE_LIMIT, historyCountText, newestFirst } from "@/lib/history/history";
-import { History as HistoryIcon } from "@/components/icons";
+import {
+  HISTORY_PAGE_SIZE,
+  appendPage,
+  historyCountText,
+  newestFirst,
+} from "@/lib/history/history";
+import { History as HistoryIcon, Spinner } from "@/components/icons";
 import { EmptyState, PageHeader, cx } from "@/components/ui";
 import { ServiceError } from "@/components/ServiceError";
 import { HistorySkeleton } from "@/components/Skeletons";
@@ -26,20 +33,31 @@ import { HistoryEntryItem } from "@/components/history/HistoryEntryItem";
 
 type Load =
   | { status: "loading" }
-  | { status: "ready"; items: HistoryEntry[] }
+  | { status: "ready"; items: HistoryEntry[]; nextCursor: string | null }
   | { status: "failed"; failure: FailureState };
+
+/** Loading an older page, separate from the first load so the list stays up. */
+type More = { status: "idle" } | { status: "loading" } | { status: "failed"; failure: FailureState };
 
 export default function HistoryPage() {
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [more, setMore] = useState<More>({ status: "idle" });
   const [detail, setDetail] = useState<DetailTarget | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoad({ status: "loading" });
-    getHistory(HISTORY_PAGE_LIMIT).then(
-      (res) => !cancelled && setLoad({ status: "ready", items: newestFirst(res.items) }),
+    setMore({ status: "idle" });
+    getHistory(HISTORY_PAGE_SIZE).then(
+      (res) =>
+        !cancelled &&
+        setLoad({
+          status: "ready",
+          items: newestFirst(res.items),
+          nextCursor: res.next_cursor ?? null,
+        }),
       (err: unknown) =>
         !cancelled && setLoad({ status: "failed", failure: describeFailure(err, "history") }),
     );
@@ -47,6 +65,23 @@ export default function HistoryPage() {
       cancelled = true;
     };
   }, [attempt]);
+
+  async function loadOlder() {
+    if (load.status !== "ready" || !load.nextCursor || more.status === "loading") return;
+    const shown = load.items;
+    setMore({ status: "loading" });
+    try {
+      const res = await getHistory(HISTORY_PAGE_SIZE, load.nextCursor);
+      setLoad({
+        status: "ready",
+        items: appendPage(shown, res.items),
+        nextCursor: res.next_cursor ?? null,
+      });
+      setMore({ status: "idle" });
+    } catch (err) {
+      setMore({ status: "failed", failure: describeFailure(err, "history") });
+    }
+  }
 
   function openDetail(target: DetailTarget, opener: HTMLElement) {
     openerRef.current = opener;
@@ -99,14 +134,43 @@ export default function HistoryPage() {
 
       {load.status === "ready" && load.items.length > 0 && (
         <>
-          <p className="mb-4 text-sm text-[var(--ink-faint)]">
-            {historyCountText(load.items.length)}
+          <p role="status" className="mb-4 text-sm text-[var(--ink-faint)]">
+            {historyCountText(load.items.length, load.nextCursor !== null)}
           </p>
           <ul aria-label="Past searches" className="flex flex-col gap-3">
             {load.items.map((entry) => (
               <HistoryEntryItem key={entry.query_id} entry={entry} onOpen={openDetail} />
             ))}
           </ul>
+
+          {more.status === "failed" && (
+            <div className="mt-4">
+              <ServiceError failure={more.failure} onRetry={() => void loadOlder()} />
+            </div>
+          )}
+
+          {load.nextCursor !== null && more.status !== "failed" && (
+            <div className="mt-6 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void loadOlder()}
+                disabled={more.status === "loading"}
+                className={cx(
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-5 text-sm",
+                  "border-[var(--border-strong)] font-semibold text-[var(--heading)]",
+                  "transition-colors hover:bg-[var(--raised-2)] disabled:opacity-60",
+                )}
+              >
+                {more.status === "loading" ? (
+                  <>
+                    <Spinner className="h-4 w-4" /> Loading older searches…
+                  </>
+                ) : (
+                  "Load older searches"
+                )}
+              </button>
+            </div>
+          )}
         </>
       )}
 
