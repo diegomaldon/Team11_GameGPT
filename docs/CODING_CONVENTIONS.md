@@ -111,7 +111,7 @@ Casing by language:
 ## Code Reviews
 
 - At least one other team member must review all code before it is merged into `main`.
-- All CI checks (Lint, Typecheck, Unit tests, API tests) must pass before merging.
+- All CI checks (Lint, Typecheck, Unit tests, API tests, Seeded DB tests, Coverage) must pass before merging.
 - Reviewers check that the code follows these standards and look for logic errors and possible simplifications.
 - The pull request description says what changed and why, and points out any change to a teammate's code.
 
@@ -122,7 +122,7 @@ Casing by language:
 - Python tests go in `api/tests/test_<module>.py` (pytest). Web tests go next to the file under test as `<file>.test.ts` (Vitest).
 - Name tests after the behaviour they check (for example `test_unmatched_is_recorded_with_reason`).
 - Unit tests must run offline; fake network and database calls.
-- Aim for high code coverage, but put meaningful tests ahead of coverage numbers.
+- Aim for high code coverage, but put meaningful tests ahead of coverage numbers. CI fails a PR whose new code is under 80% covered, or that drops a suite below its floor ([TESTING.md](TESTING.md#coverage-gate-tm11-98)).
 
 ## Security
 

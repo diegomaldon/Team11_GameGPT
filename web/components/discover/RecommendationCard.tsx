@@ -1,34 +1,38 @@
 "use client";
 
 // One ranked pick on Discover (TM11-75, REQ015): rank, cover art, title, platforms,
-// review score and the explanation, plus the Steam link and thumbs up/down.
+// review score and the explanation, plus the Steam link and the feedback actions
+// (TM11-82: Not interested, Already played, Add to wishlist, in FeedbackPrompt).
 //
 // The title opens the game's detail panel, and so does a click anywhere else on the card
-// that isn't the Steam link or a vote (TM11-78), which matters most on a phone. Keyboard and
+// that isn't the Steam link or the feedback (TM11-78), which matters most on a phone. Keyboard and
 // screen-reader users still get the one title button. The box keeps TM11-142's size (84×126 art,
 // p-5), which TM11-76's ResultsSkeleton is drawn to; change both together.
 // A game with no art gets its initials (GameArt), and one with no score or no store
 // data says so instead of leaving a gap.
 
 import { useRef } from "react";
-import type { Recommendation, Vote } from "@/lib/api/types";
+import type { FeedbackResponse, FeedbackType, Recommendation } from "@/lib/api/types";
 import { platformLabels, scorePct } from "@/lib/discover/recommendations";
-import { External, Star, ThumbDown, ThumbUp } from "@/components/icons";
+import { External, Star } from "@/components/icons";
 import { cx } from "@/components/ui";
+import { FeedbackPrompt } from "@/components/discover/FeedbackPrompt";
 import { GameArt } from "@/components/discover/GameArt";
 
 export function RecommendationCard({
   rec,
   index,
-  vote,
-  onVote,
+  feedback,
+  onFeedback,
   onOpen,
 }: {
   rec: Recommendation;
   /** Position in the list, for the staggered entrance. */
   index: number;
-  vote?: Vote;
-  onVote: (rec: Recommendation, vote: Vote) => void;
+  /** The feedback saved for this pick; the actions give way to a confirmation. */
+  feedback?: FeedbackResponse | null;
+  /** Save feedback on this pick. Rejects when the save fails. */
+  onFeedback: (rec: Recommendation, type: FeedbackType, comment: string | null) => Promise<unknown>;
   /** Open the detail panel. Gets the clicked element so focus can return to it. */
   onOpen: (rec: Recommendation, opener: HTMLElement) => void;
 }) {
@@ -36,10 +40,11 @@ export function RecommendationCard({
   const platforms = platformLabels(rec.platforms);
   const titleRef = useRef<HTMLButtonElement>(null);
 
-  // A click on the card's body opens the panel, as the title does. The link, the votes and
-  // the title button handle their own clicks, and a drag that selected text isn't a click.
+  // A click on the card's body opens the panel, as the title does. The link, the title
+  // button and the feedback (buttons and comment box, marked data-card-action) handle their
+  // own clicks, and a drag that selected text isn't a click.
   function openFromCard(e: React.MouseEvent<HTMLLIElement>) {
-    if ((e.target as HTMLElement).closest("a, button")) return;
+    if ((e.target as HTMLElement).closest("a, button, [data-card-action]")) return;
     if (window.getSelection()?.toString()) return;
     if (titleRef.current) onOpen(rec, titleRef.current);
   }
@@ -122,65 +127,14 @@ export function RecommendationCard({
             ) : (
               <span />
             )}
-            <div className="flex items-center gap-1.5">
-              <span className="mr-1 hidden text-xs text-[var(--ink-faint)] sm:inline">
-                Good pick?
-              </span>
-              <VoteButton
-                label={`Thumbs up ${rec.title}`}
-                active={vote === "up"}
-                tone="up"
-                onClick={() => onVote(rec, "up")}
-              >
-                <ThumbUp className="h-[18px] w-[18px]" />
-              </VoteButton>
-              <VoteButton
-                label={`Thumbs down ${rec.title}`}
-                active={vote === "down"}
-                tone="down"
-                onClick={() => onVote(rec, "down")}
-              >
-                <ThumbDown className="h-[18px] w-[18px]" />
-              </VoteButton>
-            </div>
+            <FeedbackPrompt
+              title={rec.title}
+              stored={feedback}
+              onSubmit={(type, comment) => onFeedback(rec, type, comment)}
+            />
           </div>
         </div>
       </div>
     </li>
-  );
-}
-
-function VoteButton({
-  label,
-  active,
-  tone,
-  onClick,
-  children,
-}: {
-  label: string;
-  active: boolean;
-  tone: "up" | "down";
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const activeCls =
-    tone === "up"
-      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-      : "border-rose-300 bg-rose-50 text-rose-600";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={active}
-      className={cx(
-        "flex h-11 w-11 items-center justify-center rounded-full border transition-colors",
-        active
-          ? activeCls
-          : "border-[var(--border-strong)] text-[var(--ink-faint)] hover:bg-[var(--raised-2)] hover:text-[var(--heading)]",
-      )}
-    >
-      {children}
-    </button>
   );
 }

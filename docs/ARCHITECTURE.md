@@ -74,7 +74,8 @@ web/app/(app)/page.tsx  (user submits a query)
                  └─ background: query_history.record_query(...)    → after the response (TM11-64)
                       └─ repositories.save_query_history(...)      → queries + recommendations rows, one transaction
             ← RecommendResponse { query_id, query, recommendations[], notice }   (query_id made by the API)
-  └─ three cards render (rank, title, reason, score, Steam link); user clicks 👍/👎
+  └─ three cards render (rank, title, reason, score, Steam link); user picks Not interested,
+     Already played or Add to wishlist, with an optional comment (TM11-82, FeedbackPrompt)
        └─ web/lib/api/client.ts  sendFeedback({query_id, rank, feedback_type, comment})
             └─ POST /api/feedback → repositories.insert_feedback()
                  → 201 stored, or 200 + the first feedback on a repeat (TM11-83)
