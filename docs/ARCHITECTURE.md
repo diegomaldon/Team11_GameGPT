@@ -19,7 +19,9 @@ request path, describes the data model and providers, and inventories every stub
 ## SysML block → code
 
 Each block in the team's structure diagram is one module with one class. Names
-are traceability anchors and are not renamed or merged.
+are traceability anchors and are not renamed or merged. The as-built structure, use case
+and recommendation sequence diagrams, and what changed from CIS453, are in
+[MODELS.md](MODELS.md) (TM11-92).
 
 | SysML block   | Class                  | File                              |
 |---------------|------------------------|-----------------------------------|
