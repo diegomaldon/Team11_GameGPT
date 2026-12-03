@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.models import (
     LibraryResponse,
     LibrarySyncJob,
@@ -67,11 +67,10 @@ def _steam_status(exc: SteamError) -> int:
 
 
 @router.get("/library", response_model=LibraryResponse)
-async def get_library() -> LibraryResponse:
-    settings = get_settings()
+async def get_library(user_id: UUID = Depends(current_user_id)) -> LibraryResponse:
     service = LibrarySyncService()
     try:
-        items = await service.list_owned(UUID(settings.dev_user_id))
+        items = await service.list_owned(user_id)
     except Exception as exc:
         log.exception("library read failed")
         raise HTTPException(
@@ -86,19 +85,15 @@ SYNC_RUNNING_MESSAGE = "A Steam import is still running. Wait for it to finish, 
 
 
 @router.delete("/library/platforms/{platform}", response_model=PlatformGamesRemoved)
-async def remove_platform_games(platform: LinkedPlatform) -> PlatformGamesRemoved:
+async def remove_platform_games(
+    platform: LinkedPlatform, user_id: UUID = Depends(current_user_id)
+) -> PlatformGamesRemoved:
     """TM11-61: drop one platform's games when its account is disconnected.
 
     Settings calls this before deleting the platform_accounts row, so a failure
     here leaves the account linked and the user can try again. A running Steam
     import would write the games straight back, so that is refused with 409.
-
-    Like every route today it acts on the dev user, not the signed-in one. This
-    is the first route that deletes library data, so it must move to the
-    verified user before real users get this flow (TM11-131).
     """
-    settings = get_settings()
-    user_id = UUID(settings.dev_user_id)
     if platform == "steam" and sync_jobs.running(user_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -116,11 +111,12 @@ async def remove_platform_games(platform: LinkedPlatform) -> PlatformGamesRemove
 
 
 @router.post("/library/sync", response_model=LibrarySyncResponse)
-async def sync_library(req: LibrarySyncRequest) -> LibrarySyncResponse:
-    settings = get_settings()
+async def sync_library(
+    req: LibrarySyncRequest, user_id: UUID = Depends(current_user_id)
+) -> LibrarySyncResponse:
     service = LibrarySyncService()
     try:
-        return await service.sync(UUID(settings.dev_user_id), req.steam_id)
+        return await service.sync(user_id, req.steam_id)
     except HTTPException:
         raise
     except SteamError as exc:
@@ -144,16 +140,16 @@ async def sync_library(req: LibrarySyncRequest) -> LibrarySyncResponse:
     response_model=LibrarySyncJob,
     status_code=status.HTTP_202_ACCEPTED,
 )
-async def start_sync_job(req: LibrarySyncRequest) -> LibrarySyncJob:
+async def start_sync_job(
+    req: LibrarySyncRequest, user_id: UUID = Depends(current_user_id)
+) -> LibrarySyncJob:
     """Start a background sync, or return the one already running for this user."""
-    settings = get_settings()
-    return sync_jobs.start(UUID(settings.dev_user_id), req.steam_id).model_copy(deep=True)
+    return sync_jobs.start(user_id, req.steam_id).model_copy(deep=True)
 
 
 @router.get("/library/sync/jobs/{job_id}", response_model=LibrarySyncJob)
-async def get_sync_job(job_id: UUID) -> LibrarySyncJob:
-    settings = get_settings()
-    job = sync_jobs.get(job_id, UUID(settings.dev_user_id))
+async def get_sync_job(job_id: UUID, user_id: UUID = Depends(current_user_id)) -> LibrarySyncJob:
+    job = sync_jobs.get(job_id, user_id)
     if job is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

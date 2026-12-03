@@ -25,8 +25,8 @@ diff-*.md
 lcov-root.info
 
 # Playwright — report, per-run outputs, screenshots, and local browser binaries.
-web/playwright-report/
-web/test-results/
+web/playwright-report*/
+web/test-results*/
 web/e2e/screens/
 /test-results/
 .playwright/
@@ -51,6 +51,9 @@ Thumbs.db
 .vscode/
 .idea/
 
-web/e2e/
-web/playwright-report/
-web/test-results/
+# Screenshots the specs write. The specs themselves are tracked (TM11-89): this
+# used to ignore all of web/e2e/, so library.spec.ts and linked-accounts.spec.ts
+# never reached the repo.
+web/e2e/screens/
+web/playwright-report*/
+web/test-results*/

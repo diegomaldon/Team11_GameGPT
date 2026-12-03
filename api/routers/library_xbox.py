@@ -6,8 +6,8 @@ this route never talks to Microsoft.
 
   503  import_failed  the write failed and was rolled back; logged with the cause
 
-The user is the dev user, like every other route today. Real per-user auth is
-an API-wide gap tracked on its own ticket (TM11-131).
+The web route forwards the user's bearer token, so this acts as the verified
+caller (TM11-131).
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.models import XboxImportRequest, XboxImportResponse
 from api.services.xbox_import import XboxImportService
 
@@ -28,9 +28,10 @@ IMPORT_FAILED_MESSAGE = "Could not import the Xbox library. Your previous librar
 
 
 @router.post("/library/xbox", response_model=XboxImportResponse)
-async def import_xbox_library(req: XboxImportRequest) -> XboxImportResponse:
+async def import_xbox_library(
+    req: XboxImportRequest, user_id: UUID = Depends(current_user_id)
+) -> XboxImportResponse:
     """Match the titles to the catalogue and upsert them as platform 'xbox'."""
-    user_id = UUID(get_settings().dev_user_id)
     try:
         return await XboxImportService().import_titles(user_id, req.titles)
     except Exception as exc:

@@ -3,7 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../auth/token", () => ({ getAccessToken: () => null }));
+const token = vi.hoisted(() => ({
+  getAccessToken: vi.fn((): string | null => null),
+  refreshAccessToken: vi.fn(async (): Promise<string | null> => null),
+}));
+vi.mock("../auth/token", () => token);
 
 const {
   ApiError,
@@ -241,5 +245,63 @@ describe("recordGameView", () => {
     const done = recordGameView(STARDEW);
     await vi.advanceTimersByTimeAsync(10_000);
     await expect(done).resolves.toBeUndefined();
+  });
+});
+
+// TM11-131: the API refuses a token it can't verify. An expired one is the usual
+// cause, so the client refreshes the session once and retries before giving up.
+describe("an expired session", () => {
+  afterEach(() => {
+    token.getAccessToken.mockReset().mockReturnValue(null);
+    token.refreshAccessToken.mockReset().mockResolvedValue(null);
+  });
+
+  function bearer(call: unknown[]) {
+    return ((call[1] as RequestInit).headers as Record<string, string>).Authorization;
+  }
+
+  it("refreshes once and retries with the new token", async () => {
+    token.getAccessToken.mockReturnValue("old");  // the retry must not depend on this
+    token.refreshAccessToken.mockResolvedValue("new");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(401, { detail: { error: "unauthorized" } }))
+      .mockResolvedValueOnce(response(200, { items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getHistory()).resolves.toEqual({ items: [] });
+    expect(token.refreshAccessToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.map(bearer)).toEqual(["Bearer old", "Bearer new"]);
+  });
+
+  it("gives up with the 401 when the refresh fails, without looping", async () => {
+    token.getAccessToken.mockReturnValue("old");
+    const fetchMock = vi.fn().mockResolvedValue(
+      response(401, { detail: { error: "unauthorized" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const err = await getHistory().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as InstanceType<typeof ApiError>).status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries at most once, even if the retry is refused too", async () => {
+    token.getAccessToken.mockReturnValue("old");
+    token.refreshAccessToken.mockResolvedValue("new");
+    const fetchMock = vi.fn().mockResolvedValue(
+      response(401, { detail: { error: "unauthorized" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getHistory()).rejects.toBeInstanceOf(ApiError);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(token.refreshAccessToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't refresh when no one was signed in", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(401, {}));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(getHistory()).rejects.toBeInstanceOf(ApiError);
+    expect(token.refreshAccessToken).not.toHaveBeenCalled();
   });
 });

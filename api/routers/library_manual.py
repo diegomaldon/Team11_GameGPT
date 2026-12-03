@@ -7,8 +7,7 @@ structured error, so the UI can branch on `error` and show `message` as is:
   409  already_owned   the game is already in the library on that platform
   503  anything else, logged with the cause; the message stays generic
 
-The user is the dev user, like every other route today. Real per-user auth is
-an API-wide gap tracked on its own ticket (TM11-131).
+The library routes act as the verified caller (TM11-131).
 """
 
 from __future__ import annotations
@@ -16,9 +15,9 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.models import (
     GameSearchResponse,
     ManualAddRequest,
@@ -69,10 +68,12 @@ async def search_games(
     response_model=ManualAddResponse,
     status_code=status.HTTP_201_CREATED,
 )
-async def add_manual_game(req: ManualAddRequest) -> ManualAddResponse:
+async def add_manual_game(
+    req: ManualAddRequest, user_id: UUID = Depends(current_user_id)
+) -> ManualAddResponse:
     """Add one catalogue game to the library, stored with import_method MANUAL."""
     try:
-        return await ManualImportService().add(_user_id(), req.platform, req.game_id)
+        return await ManualImportService().add(user_id, req.platform, req.game_id)
     except (GameNotFoundError, AlreadyOwnedError) as exc:
         raise HTTPException(
             status_code=_STATUS[type(exc)],
@@ -84,7 +85,3 @@ async def add_manual_game(req: ManualAddRequest) -> ManualAddResponse:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"error": "manual_import_failed", "message": ADD_FAILED_MESSAGE},
         ) from exc
-
-
-def _user_id() -> UUID:
-    return UUID(get_settings().dev_user_id)
