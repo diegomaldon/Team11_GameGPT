@@ -510,21 +510,13 @@ async def import_owned_games(
 # ─────────────────────────── title matching ───────────────────────────
 
 
-@retry(**_RETRY)
-async def list_catalogue_games() -> list[dict[str, Any]]:
-    """Every games row's match keys: game_id, title, steam_appid."""
-    async with connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute("select game_id, title, steam_appid from public.games")
-            rows = await cur.fetchall()
-    return [{"game_id": r[0], "title": r[1], "steam_appid": r[2]} for r in rows]
+async def _catalogue_match_keys() -> list[dict[str, Any]]:
+    """Every games row's id, title and steam_appid, on either shape.
 
-
-async def list_catalogue_titles() -> list[dict[str, Any]]:
-    """Every catalogue game's id and title, on either shape (TM11-62).
-
-    QueryParser matches reference titles against these. Not retried: a
-    recommend shouldn't wait on retries for a lookup it can do without.
+    The key is `game_id` on the hosted schema and `id` on the legacy local and CI
+    schema (supabase/migrations/0001_init.sql). Selecting `game_id` on the legacy
+    shape failed with `column "game_id" does not exist`, so Steam sync, CSV and
+    Xbox import all broke locally (TM11-96 B7, found in the #86 review).
     """
     id_column = "game_id" if await catalogue_shape() == "hosted" else "id"
     async with connection() as conn:
@@ -533,6 +525,21 @@ async def list_catalogue_titles() -> list[dict[str, Any]]:
             await cur.execute(f"select {id_column}, title, steam_appid from public.games")
             rows = await cur.fetchall()
     return [{"game_id": r[0], "title": r[1], "steam_appid": r[2]} for r in rows]
+
+
+@retry(**_RETRY)
+async def list_catalogue_games() -> list[dict[str, Any]]:
+    """Every games row's match keys for an import: game_id, title, steam_appid."""
+    return await _catalogue_match_keys()
+
+
+async def list_catalogue_titles() -> list[dict[str, Any]]:
+    """Every catalogue game's id and title, on either shape (TM11-62).
+
+    QueryParser matches reference titles against these. Not retried: a
+    recommend shouldn't wait on retries for a lookup it can do without.
+    """
+    return await _catalogue_match_keys()
 
 
 @retry(**_RETRY)
