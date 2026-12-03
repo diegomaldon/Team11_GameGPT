@@ -135,7 +135,7 @@ class TimedFakePipeline:
     def __init__(self, *args, **kwargs) -> None:
         pass
 
-    async def recommend_outcome(self, user_id, query, *, timings):
+    async def recommend_outcome(self, user_id, query, *, timings, profile=None):
         for stage in STAGES:
             with timings.stage(stage):
                 pass
@@ -143,7 +143,7 @@ class TimedFakePipeline:
 
 
 class FailingFakePipeline(TimedFakePipeline):
-    async def recommend_outcome(self, user_id, query, *, timings):
+    async def recommend_outcome(self, user_id, query, *, timings, profile=None):
         with timings.stage("rank"):
             raise RuntimeError("LLM provider down")
 

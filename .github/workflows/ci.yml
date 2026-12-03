@@ -308,11 +308,25 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_feedback.py -v
 
+      # TM11-86. Not interested down-weights and Wishlisted up-weights the genres
+      # and tags they share, bounded so one reaction can't dominate, and new
+      # feedback misses the recommend cache. Store and database faked; the
+      # seeded account's before and after runs in db-seeded.
+      - name: Pytest — feedback-weighted retrieval
+        working-directory: .
+        run: python -m pytest api/tests/test_feedback_weighting.py -v
+
       # TM11-68. Each recommend stage timed and logged, on failure too, the
       # Server-Timing header, and the weekly p50/p95 report. The clock is faked.
       - name: Pytest — recommend latency
         working-directory: .
         run: python -m pytest -v api/tests/test_stage_timings.py api/tests/test_latency_report.py
+
+      # TM11-90. The load test driver: users in flight, Server-Timing read per
+      # stage, and the 10 s pass/fail. The API is a mock transport.
+      - name: Pytest — recommend load test
+        working-directory: .
+        run: python -m pytest api/tests/test_load_test.py -v
 
       # TM11-73. The same query and library served from cache, a library change
       # missing it, and the hit rate logged. The pipeline and the library
@@ -432,7 +446,8 @@ jobs:
             api/tests/test_search_filters_db.py \
             api/tests/test_library_disconnect.py \
             api/tests/test_query_history_db.py \
-            api/tests/test_feedback_db.py -v
+            api/tests/test_feedback_db.py \
+            api/tests/test_feedback_weighting_db.py -v
       # TM11-40. The partial HNSW index only serves a query that repeats its cast
       # and model filter, so the SQL VectorStore sends is pinned here. DB faked.
       - name: Pytest — vector store on both schemas
