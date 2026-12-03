@@ -154,6 +154,8 @@ export async function importXboxLibrary({
   } catch {
     return { status: "error", reason: "import", httpStatus: 502 };
   }
+  // TM11-131: the API verifies the same token; a refusal means the session ended.
+  if (res.status === 401) return { status: "error", reason: "session", httpStatus: 401 };
   const summary = (await res.json().catch(() => null)) as XboxImportSummary | null;
   if (!res.ok || !summary || typeof summary.total !== "number") {
     console.error("[xbox] library import rejected by the API", { status: res.status });

@@ -105,8 +105,9 @@ POST /api/library/sync (steamID64)
        └─ no key             → reuse seeded owned_games, else built-in fallback (source="seed")
 ```
 
-The dev user is a single hardcoded UUID (`config.get_settings().dev_user_id`) —
-there is no real auth in the API.
+Every user-data route acts as the caller verified by `api/auth.py`
+(`current_user_id`, TM11-131). Local dev and CI with no Supabase keys act as
+`config.get_settings().dev_user_id` instead.
 
 ---
 
@@ -338,7 +339,7 @@ interface, so swapping it in later is a body change, not a signature change.
 | **Deterministic LLM ranking** — no LLM key or all providers fail | `api/services/llm.py` (`_deterministic_rank`) | Gemini (`_rank_with_gemini`) / Anthropic (`_rank_with_anthropic`) |
 | **Steam seeded fallback** — no `STEAM_API_KEY` | `api/services/library_sync.py` (`_FALLBACK_GAMES`, seed path) | Real Steam call (`_fetch_steam_games`) |
 | **Catalog fixture** — no `RAWG_API_KEY` | `scripts/seed_games.py` + `scripts/fixtures/games.json` | RAWG API (same script) |
-| **No auth** — single seeded dev user | `api/config.py` `dev_user_id`; seeded in `0001_init.sql` | Google OAuth (out of scope) |
+| **Dev user** — no `SUPABASE_URL` (local dev, CI only; startup logs `auth.dev_mode`) | `api/auth.py` `current_user_id`; `api/config.py` `dev_user_id` | Verified Supabase JWT (same function); production refuses to start without keys |
 | **Front-end auth / library / account linking** — localStorage mock | `web/lib/mock/*`, `web/app/signin`, `web/app/(app)/{library,settings}` | Real auth + platform OAuth + import (out of scope) |
 | **Front-end fixture mode** — `NEXT_PUBLIC_USE_FIXTURES=1` | `web/lib/api/fixtures.ts` | Live API calls (default) |
 | **Out of scope entirely** — Xbox/Epic/PS import, game detail pages, purchase links, history, pagination | not built | — |

@@ -14,21 +14,38 @@ import { defineConfig, devices } from "@playwright/test";
  * Kept separate from the Vitest unit suite: Playwright owns `e2e/**`, Vitest owns
  * everything else (see the `e2e/**` exclude in vitest.config.ts).
  */
+const quarantineRun = !!process.env.E2E_QUARANTINE;
+
 export default defineConfig({
   testDir: "./e2e",
   // Only our Playwright specs — never the Vitest *.test.ts(x) files under app/.
   testMatch: "**/*.spec.ts",
-  // Screenshots + traces land here so they can be browsed after a run.
-  outputDir: "test-results",
+  // TM11-89's critical path needs the real API and a seeded database:
+  // playwright.critical.config.ts runs it.
+  testIgnore: "critical/**",
+  // TM11-89 quarantine: a test tagged @quarantine is skipped by a normal run and run on
+  // its own by `npm run test:e2e:quarantine`, which may fail. Tag, never delete. See
+  // docs/E2E.md for what is quarantined and why.
+  grep: quarantineRun ? /@quarantine/ : undefined,
+  grepInvert: quarantineRun ? undefined : /@quarantine/,
+  // Screenshots + traces land here so they can be browsed after a run. The quarantine
+  // run gets its own folders, so it can't wipe the gated suite's report (PR #86).
+  outputDir: quarantineRun ? "test-results-quarantine" : "test-results",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  // A test that only passes on a retry fails the run in CI: retries collect a trace,
+  // they don't hide a flake (TM11-89, docs/E2E.md). Quarantine it instead.
+  failOnFlakyTests: !!process.env.CI,
   // First hit on a Next dev route triggers an on-demand compile, so give each
   // test room beyond the 30s default.
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: [
-    ["html", { outputFolder: "playwright-report", open: "never" }],
+    [
+      "html",
+      { outputFolder: quarantineRun ? "playwright-report-quarantine" : "playwright-report", open: "never" },
+    ],
     ["list"],
   ],
   use: {

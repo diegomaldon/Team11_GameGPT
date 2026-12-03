@@ -42,18 +42,18 @@ done", extra={"synced": n})` gives you a queryable field; `log.info(f"synced
 
 ### `auth` is not an authorization claim
 
-The frontend has real Supabase sessions since TM11-26/27, and `lib/api/client.ts`
-now attaches the access token — but **the API still has no auth layer**: every
-router acts as `DEV_USER_ID`. The middleware reads `sub` out of the JWT if one
-arrives and does **not verify the signature**, labelling it
-`auth: "jwt-unverified"` so no log line can imply an identity check that did not
-happen. Good enough to correlate a session across lines; useless as a security
-control, and it must never be used to decide what a caller may read or write.
+Since TM11-131 the API verifies the Supabase access token (`api/auth.py`), and
+`auth` says how the line's `user_id` was established:
 
-Verifying properly needs the Supabase JWT secret and a real dependency (PyJWT),
-and belongs with the ticket that actually makes the API enforce authorization.
-When that lands, `subject_from_bearer` should be replaced rather than extended,
-and the `auth` label becomes `"jwt"`.
+| `auth` | `user_id` |
+|--------|-----------|
+| `jwt` | The user in a token the API verified. |
+| `dev` | `DEV_USER_ID`, in local dev with no Supabase keys. |
+| `anonymous` | None: sign-ins are verified and this request didn't prove one (health, a 401). |
+
+The middleware never reads the token itself, so no line can name a user the API
+didn't check. A rejected token logs `auth.rejected` with the error type only;
+the token and the secret are never logged.
 
 ### The token gets to the client without a second session reader
 

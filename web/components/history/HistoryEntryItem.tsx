@@ -15,12 +15,15 @@ export function HistoryEntryItem({
   onOpen,
   compact = false,
   testId = "history-entry",
+  footer,
 }: {
   entry: HistoryEntry;
   onOpen: (target: DetailTarget, opener: HTMLElement) => void;
   /** Discover's short list: date only, no rank numbers. */
   compact?: boolean;
   testId?: string;
+  /** Extra controls under the games, e.g. the History page's Run again (TM11-87). */
+  footer?: React.ReactNode;
 }) {
   const games = rankedGames(entry);
 
@@ -75,6 +78,7 @@ export function HistoryEntryItem({
           No games were saved for this search.
         </p>
       )}
+      {footer}
     </li>
   );
 }

@@ -68,3 +68,17 @@ it("never repeats the error's own text to the user", () => {
     expect(`${title} ${message}`).not.toMatch(/postgres|secret|db\.internal/);
   }
 });
+
+// TM11-131: the API now refuses a token it can't verify. Waiting won't fix that, so
+// no surface suggests it; the user is told to sign in again.
+describe("describeFailure: an ended session", () => {
+  const signedOut = new ApiError("GET /api/history failed", 401, "req-3", "unauthorized");
+
+  it.each(["search", "detail", "history"] as const)("asks the user to sign in again on %s",
+    (surface) => {
+      const failure = describeFailure(signedOut, surface);
+      expect(failure.title).toBe("Your session has ended");
+      expect(failure.message).toBe("Sign in again to continue.");
+      expect(failure.retryAfterSeconds).toBe(0);
+    });
+});
