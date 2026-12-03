@@ -172,6 +172,12 @@ jobs:
             pytest-asyncio==0.25.2 \
             pytest-cov==6.0.0
 
+      # TM11-94. The demo's morning-of check decides GO or fallback, so its
+      # verdicts get a gate.
+      - name: Pytest — demo preflight
+        working-directory: .
+        run: python -m pytest api/tests/test_demo_preflight.py -v
+
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
         run: python -m pytest api/tests/test_observability.py api/tests/test_title_matching.py api/tests/test_library_sync_matching.py -v
