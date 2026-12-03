@@ -438,7 +438,8 @@ query during boot, the first call pays the load once, then stays warm.
 ## Deployment
 
 Deploy, rollback and demo reset for the hosted environment (TM11-22). The configs are
-committed, but provisioning needs the team's Render, Vercel and Supabase accounts. Render
+committed. The web app is live on Vercel at https://team11-gamegpt.vercel.app, showing
+sample data (`NEXT_PUBLIC_USE_FIXTURES=1`) until the Render API is provisioned. Render
 and Vercel both auto-deploy from `main` once connected, so **merging to `main` deploys**.
 
 ### What runs where
@@ -459,6 +460,7 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 | Render | `CORS_ORIGINS` | the Vercel production URL, comma-separated if there's more than one |
 | Render | `STEAM_API_KEY`, `SENTRY_DSN` | optional |
 | Vercel | `NEXT_PUBLIC_API_URL`, `API_URL` | the Render URL |
+| Vercel | `NEXT_PUBLIC_USE_FIXTURES` | `1` shows sample data while there's no hosted API. Remove it once `NEXT_PUBLIC_API_URL` is set, then redeploy |
 | Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
 | Vercel | `STEAM_LINK_SECRET`, `XBOX_CLIENT_ID`, `XBOX_CLIENT_SECRET` | server-only, so never prefix these with `NEXT_PUBLIC_` |
 
@@ -483,7 +485,12 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 First-time setup only:
 - **Render:** New → Blueprint → this repo. `render.yaml` is read automatically, and the
   health check is `/api/health`.
-- **Vercel:** import the repo and set **Root Directory** to `web`.
+- **Vercel:** import the repo and set **Root Directory** to `web`. A variable change
+  only applies to the next build, so redeploy after changing one.
+- **Supabase sign-in:** in Authentication → URL Configuration, set **Site URL** to
+  `https://team11-gamegpt.vercel.app` and add the redirect URLs
+  `https://team11-gamegpt.vercel.app/**`, `https://*-team11-game-gpt.vercel.app/**`
+  (PR previews) and `http://localhost:3000/**`.
 - **Supabase:**
   1. Run every `2026*.sql` migration, in filename order. Don't run `0001_init.sql` or
      `0002_embedding_dim_384.sql`; those build the local slice only.
