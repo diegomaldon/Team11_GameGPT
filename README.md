@@ -197,6 +197,11 @@ EMBEDDING_STUB=1 python -m pytest api/tests/test_seeded_demo_db.py api/tests/tes
 
 Without `DATABASE_URL`, those tests skip and the rest of the suite runs offline.
 
+**End to end (TM11-89):** the **E2E tests** job runs the critical demo path
+(register, link Steam, sync, query, detail, feedback) in Chromium against the
+real API on the same seeded database, plus the mocked Playwright suite. See
+[docs/E2E.md](docs/E2E.md) to run it locally and for the quarantine policy.
+
 ---
 
 ## Project structure
@@ -273,6 +278,7 @@ Configs are committed; provisioning requires your accounts.
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | SysML→code map, request path, data model, provider details, stub inventory |
 | [docs/API.md](docs/API.md) | Every endpoint: method, body, response, examples |
 | [docs/FRONTEND.md](docs/FRONTEND.md) | Web routes, design system, mock store, API client, fixture mode |
+| [docs/E2E.md](docs/E2E.md) | Playwright suites, the critical demo path, what's stubbed, quarantine |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Full local setup, seeding, tests, troubleshooting, deployment |
 | [docs/skeleton.txt](docs/skeleton.txt) | The original scope brief this was built from |
 
