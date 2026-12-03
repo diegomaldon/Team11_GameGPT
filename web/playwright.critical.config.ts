@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -13,7 +14,9 @@ import { defineConfig, devices } from "@playwright/test";
  *   DATABASE_URL  required: a throwaway seeded database on this machine. A run adds
  *                 queries and feedback to DEV_USER_ID's account, so anything that isn't
  *                 localhost is refused.
- *   E2E_PYTHON    the Python that has the API's requirements (default: python)
+ *   E2E_PYTHON    the Python that has the API's requirements (default: python). A
+ *                 relative path is taken from the repo root, where the API starts, so
+ *                 `.venv/bin/python` works from web/.
  *
  * The API runs keyless on purpose (stub embeddings, deterministic ranking, Steam's
  * seeded fallback) so a run doesn't depend on, or spend, any live API. The ports
@@ -36,13 +39,22 @@ if (!process.env.DATABASE_URL) {
       "(scripts/seed_demo.py, then scripts/embed_games.py). See docs/E2E.md.",
   );
 }
-const dbHost = new URL(process.env.DATABASE_URL).hostname;
+// WHATWG URL keeps the brackets on an IPv6 host ("[::1]"), so strip them first.
+const dbHost = new URL(process.env.DATABASE_URL).hostname.replace(/^\[|\]$/g, "");
 if (!["localhost", "127.0.0.1", "::1"].includes(dbHost)) {
   throw new Error(
     `Refusing to run the critical-path E2E against ${dbHost}: it writes to DEV_USER_ID's ` +
       "account. Point DATABASE_URL at a throwaway local database. See docs/E2E.md.",
   );
 }
+
+// The API server's cwd is the repo root, so a relative E2E_PYTHON resolves from there.
+// A bare command such as `python` is left for the shell to find on PATH.
+const REPO_ROOT = path.resolve(__dirname, "..");
+const rawPython = process.env.E2E_PYTHON ?? "python";
+const PYTHON = rawPython.includes("/") || rawPython.includes("\\")
+  ? path.resolve(REPO_ROOT, rawPython)
+  : rawPython;
 
 export default defineConfig({
   testDir: "./e2e/critical",
@@ -73,7 +85,8 @@ export default defineConfig({
   projects: [{ name: "chrome", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
     {
-      command: `${process.env.E2E_PYTHON ?? "python"} -m uvicorn api.main:app --port ${API_PORT}`,
+      // Quoted, so a Python under a path with spaces (this repo's own folder) still starts.
+      command: `"${PYTHON}" -m uvicorn api.main:app --port ${API_PORT}`,
       cwd: "..",
       url: `${API_URL}/api/health`,
       reuseExistingServer: false,

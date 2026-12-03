@@ -17,8 +17,11 @@ import { test, expect, type Page, type Route, type Request } from "@playwright/t
  *                        after verifying (?steam=verified); /api/steam/link, the server half
  *                        that writes platform_accounts with the user's JWT, is answered here
  *
- * Until TM11-131 lands, the API acts as DEV_USER_ID whatever token it gets, so the API
- * side of the path is the seeded demo account. Run with playwright.critical.config.ts.
+ * The API stays in dev mode on purpose (the config blanks SUPABASE_URL and
+ * SUPABASE_JWT_SECRET, which TM11-131 reads as unset): the session here is fake, so the
+ * API acts as DEV_USER_ID and its side of the path is the seeded demo account. The run
+ * first empties that account's Steam library, so the sync really imports (the seed's
+ * rows would otherwise be reused as the result). Run with playwright.critical.config.ts.
  */
 
 const API_URL = "http://localhost:8100";
@@ -157,6 +160,14 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
   const { table, unexpected } = await stubSupabase(page);
   const sentToSteam = await stubSteam(page, table);
 
+  await test.step("start from an empty Steam library", async () => {
+    // Without a Steam key the sync reuses any rows the account already has, so with the
+    // seeded library it would import nothing (PR #86 review). Emptied, it imports the
+    // fallback library through title matching against the real catalogue.
+    const res = await request.delete(`${API_URL}/api/library/platforms/steam`);
+    expect(res.status()).toBe(200);
+  });
+
   await test.step("register a new account", async () => {
     await page.goto("/register");
     await page.getByLabel("Email").fill(NEW_USER.email);
@@ -168,12 +179,14 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
   });
 
   // Every sync job response from the real API, in order.
-  const syncJobs: { status: number; state: string; synced: number }[] = [];
+  type Job = { state?: string; synced?: number; matched?: number | null };
+  const syncJobs: { status: number; state: string; synced: number; matched: number }[] = [];
   page.on("response", async (r) => {
     if (!r.url().startsWith(`${API_URL}/api/library/sync/jobs`)) return;
     if (r.request().method() === "OPTIONS") return;
-    const job = (await r.json().catch(() => ({}))) as { state?: string; synced?: number };
-    syncJobs.push({ status: r.status(), state: job.state ?? "", synced: job.synced ?? 0 });
+    const job = (await r.json().catch(() => ({}))) as Job;
+    syncJobs.push({ status: r.status(), state: job.state ?? "", synced: job.synced ?? 0,
+      matched: job.matched ?? 0 });
   });
 
   await test.step("link Steam from Settings", async () => {
@@ -195,11 +208,13 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
     // Linking starts the import; the API runs it against the seeded database.
     await expect(steamRow(page)).toContainText("Synced just now");
     expect(table[0].last_synced_at).not.toBeNull();
-    // Started (202) and finished on the real API, with games imported. Polled: the
-    // response handler that records the last poll can still be reading its body (PR #86).
+    // Started (202) and finished on the real API, with games imported into the emptied
+    // library and matched to the catalogue. Polled: the response handler that records the
+    // last poll can still be reading its body (PR #86).
     await expect.poll(() => syncJobs[0]?.status).toBe(202);
     await expect.poll(() => syncJobs.at(-1)).toMatchObject({ status: 200, state: "succeeded" });
     expect(syncJobs.at(-1)!.synced).toBeGreaterThan(0);
+    expect(syncJobs.at(-1)!.matched).toBeGreaterThan(0);
   });
 
   let library: string[] = [];
@@ -276,14 +291,21 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
 
   await test.step("find the search on History", async () => {
     // The feedback's 201 needed the saved recommendation row, so History already has it.
-    const loaded = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/api/history`));
+    const loaded = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/api/history`)
+      && r.request().method() === "GET");
     await page.goto("/history");
-    expect((await loaded).status()).toBe(200);
+    const res = await loaded;
+    expect(res.status()).toBe(200);
+    // Tied to this run by its query_id, not the query text, which the seed and earlier
+    // runs share (PR #86 review). The page lists items in the API's order, newest first.
+    const { items } = (await res.json()) as { items: { query_id: string }[] };
+    expect(items[0]?.query_id).toBe(queryId);
     const newest = page.getByTestId("history-entry").first();
     await expect(newest).toContainText(QUERY);
     const games = newest.getByRole("list", { name: `Games found for "${QUERY}"` });
     for (const pick of picks) {
-      await expect(games.getByRole("button", { name: new RegExp(pick.title) })).toBeVisible();
+      // The rank number is aria-hidden, so the button's name is exactly the title.
+      await expect(games.getByRole("button", { name: pick.title, exact: true })).toBeVisible();
     }
   });
 
