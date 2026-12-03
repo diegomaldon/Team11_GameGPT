@@ -18,8 +18,10 @@ Usage (from the repo root, with the venv active and DATABASE_URL set):
     python scripts/seed_demo.py --check     # seed nothing; exit 1 if anything is missing
 
 The hosted Supabase demo (TM11-22) takes --hosted, and is never written without it:
-    python scripts/seed_demo.py --hosted --reset   # put the hosted demo account back
-    python scripts/seed_demo.py --hosted --check   # read only
+    python scripts/seed_demo.py --hosted --check         # read only; prints the target
+    python scripts/seed_demo.py --hosted --reset --yes   # put the hosted demo account back
+Both print the target account's email first. Writing needs --yes, so a wrong
+DEV_USER_ID stops at that line instead of rewriting someone's account.
 On hosted it touches only DEV_USER_ID's library, linked Steam account, history
 and feedback. The schema and catalogue there belong to the migrations and
 TM11-159, and the user itself to Supabase Auth, so the demo account must
@@ -348,17 +350,25 @@ def hosted_platform_account_id(user_id: UUID) -> UUID:
     return uuid5(DEMO_NAMESPACE, f"hosted:platform_account:{user_id}")
 
 
-async def hosted_user_exists(cur: Any, user_id: UUID) -> bool:
-    await cur.execute(
-        "select exists (select 1 from public.users where user_id = %s)", (str(user_id),)
-    )
+async def hosted_user_email(cur: Any, user_id: UUID) -> str | None:
+    """The account's email, or None when there's no public.users row for it.
+
+    public.users.email is copied from Supabase Auth at sign-up (handle_new_user), so
+    it names the account a reset would change. Printing it is the guard against a
+    wrong DEV_USER_ID (PR #80 and #92 reviews).
+    """
+    await cur.execute("select email from public.users where user_id = %s", (str(user_id),))
     row = await cur.fetchone()
-    return bool(row and row[0])
+    return row[0] if row else None
 
 
 async def reset_hosted_demo_account(cur: Any, user_id: UUID) -> None:
-    """Delete the account's rows. recommendations and feedback cascade from queries."""
-    for table in ("queries", "owned_games", "platform_accounts"):
+    """Delete the account's rows.
+
+    Feedback on the account's own recommendations cascades from queries; feedback it
+    left on anyone else's recommendations doesn't, so it goes first.
+    """
+    for table in ("recommendation_feedback", "queries", "owned_games", "platform_accounts"):
         await cur.execute(f"delete from public.{table} where user_id = %s", (str(user_id),))
 
 
@@ -451,9 +461,18 @@ async def summarise_hosted_demo_account(cur: Any, user_id: UUID) -> SeedSummary:
 
 
 async def run_hosted(conn: Any, cur: Any, args: argparse.Namespace, user_id: UUID) -> int:
-    if not await hosted_user_exists(cur, user_id):
+    email = await hosted_user_email(cur, user_id)
+    if email is None:
         print(f"seed_demo: there is no public.users row for DEV_USER_ID {user_id}. Sign the "
               "demo account up in the web app once, then set DEV_USER_ID to its user id.")
+        return 2
+    action = "check" if args.check else "reset" if args.reset else "seed"
+    print(f"seed_demo: target account {email} ({user_id}), {action}.")
+    if not args.check and not args.yes:
+        # Every signed-up user has a public.users row, so existing proves nothing about
+        # whether this is the demo account. Make the person running it say so.
+        print("seed_demo: this rewrites that account's library, linked accounts, history and "
+              "feedback. If it's the demo account, rerun with --yes.")
         return 2
     if not args.check:
         if args.reset:
@@ -539,6 +558,10 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--hosted", action="store_true",
                         help="the database is the hosted Supabase demo: touch only the demo "
                              "account's rows, never the schema or catalogue (TM11-22)")
+    parser.add_argument("--yes", action="store_true",
+                        help="with --hosted: confirm the printed account is the demo account "
+                             "and may be rewritten. Without it, hosted writes stop after "
+                             "printing the target")
     return parser.parse_args(argv)
 
 

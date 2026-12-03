@@ -438,7 +438,8 @@ query during boot, the first call pays the load once, then stays warm.
 ## Deployment
 
 Deploy, rollback and demo reset for the hosted environment (TM11-22). The configs are
-committed, but provisioning needs the team's Render, Vercel and Supabase accounts. Render
+committed. The web app is live on Vercel at https://team11-gamegpt.vercel.app, showing
+sample data (`NEXT_PUBLIC_USE_FIXTURES=1`) until the Render API is provisioned. Render
 and Vercel both auto-deploy from `main` once connected, so **merging to `main` deploys**.
 
 ### What runs where
@@ -459,6 +460,7 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 | Render | `CORS_ORIGINS` | the Vercel production URL, comma-separated if there's more than one |
 | Render | `STEAM_API_KEY`, `SENTRY_DSN` | optional |
 | Vercel | `NEXT_PUBLIC_API_URL`, `API_URL` | the Render URL |
+| Vercel | `NEXT_PUBLIC_USE_FIXTURES` | `1` shows sample data while there's no hosted API. Remove it once `NEXT_PUBLIC_API_URL` is set, then redeploy |
 | Vercel | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Project Settings → API |
 | Vercel | `STEAM_LINK_SECRET`, `XBOX_CLIENT_ID`, `XBOX_CLIENT_SECRET` | server-only, so never prefix these with `NEXT_PUBLIC_` |
 
@@ -483,7 +485,12 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 First-time setup only:
 - **Render:** New → Blueprint → this repo. `render.yaml` is read automatically, and the
   health check is `/api/health`.
-- **Vercel:** import the repo and set **Root Directory** to `web`.
+- **Vercel:** import the repo and set **Root Directory** to `web`. A variable change
+  only applies to the next build, so redeploy after changing one.
+- **Supabase sign-in:** in Authentication → URL Configuration, set **Site URL** to
+  `https://team11-gamegpt.vercel.app` and add the redirect URLs
+  `https://team11-gamegpt.vercel.app/**`, `https://*-team11-game-gpt.vercel.app/**`
+  (PR previews) and `http://localhost:3000/**`.
 - **Supabase:**
   1. Run every `2026*.sql` migration, in filename order. Don't run `0001_init.sql` or
      `0002_embedding_dim_384.sql`; those build the local slice only.
@@ -497,10 +504,10 @@ next merge ships it again.
 
 | Piece | Roll back | Then |
 |-------|-----------|------|
-| API | Render → `gamegpt-api` → **Events** → the last good deploy → **Rollback** | open a PR with `git revert <sha>`, and check `/api/health` reports the good commit |
-| Web | Vercel → **Deployments** → the last good Production deployment → **⋯ → Promote to Production** (Instant Rollback) | the same revert PR; Vercel deploys it as usual |
+| API | Render → `gamegpt-api` → **Deploys** → the last good deploy → **Rollback**. This turns auto-deploy off; turn it back on (Settings → Auto-Deploy) once the revert is on `main` | open a PR with `git revert <sha>`, and check `/api/health` reports the good commit |
+| Web | Vercel → **Deployments** → the last good Production deployment → **⋯ → Promote to Production** (Instant Rollback). Afterwards new deployments no longer get the production domain; promote the revert's deployment, or undo the rollback, to resume | the same revert PR; Vercel deploys it as usual |
 | Database | Migrations are forward-only. Write a new guarded migration that undoes the change, and run it in the SQL Editor | If data was lost, restore from Supabase **Database → Backups** (what's kept depends on the plan). Before a risky migration, dump the tables it touches: `pg_dump "$DATABASE_URL" -t public.<table> > before.sql` |
-| Demo data | `python scripts/seed_demo.py --hosted --reset` | `--hosted --check` exits 0 |
+| Demo data | `python scripts/seed_demo.py --hosted --reset --yes` | `--hosted --check` exits 0 |
 
 Rolling back the API or web leaves the database alone. That's safe as long as the newer
 schema contains everything the older code uses. Every migration so far is written that
@@ -512,8 +519,9 @@ rehearsal or someone's testing:
 
 ```bash
 # .env: DATABASE_URL = the Session pooler URI, DEV_USER_ID = the demo user's id
-python scripts/seed_demo.py --hosted --reset
-python scripts/seed_demo.py --hosted --check    # read-only; exit 0 = complete
+python scripts/seed_demo.py --hosted --check          # read-only: prints the target account's email
+python scripts/seed_demo.py --hosted --reset --yes    # only once that email is the demo account
+python scripts/seed_demo.py --hosted --check          # exit 0 = complete
 ```
 
 `--reset` first deletes `DEV_USER_ID`'s queries, then its owned games and linked accounts.
@@ -529,6 +537,11 @@ Without `--reset`, the same rows are upserted in place, so a rerun adds nothing.
 It never touches another user's rows, the schema, or the catalogue (that's TM11-159's).
 It doesn't create the user either, because hosted users belong to Supabase Auth. It also
 refuses to write without `--hosted`, and `--hosted` refuses a local database.
+
+It also prints the target account's email before doing anything, and won't write without
+`--yes`. Every signed-up user has a `public.users` row, so a wrong `DEV_USER_ID` in your
+`.env` would otherwise rewrite a real account. Check the printed email first. The reset also
+clears feedback the demo account left on other users' recommendations.
 
 The demo user has to exist before the first reset:
 1. Sign up in the web app with the team's demo email.
