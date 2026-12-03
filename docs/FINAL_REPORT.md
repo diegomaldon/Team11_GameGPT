@@ -171,10 +171,13 @@ end to end, not in the last week.
 
 ### Noah Merhai
 
-**Owned:** the first walking skeleton (UI to API), the metadata client's rate limiting and
-retries, and purchase-link enrichment (TM11-37). On the library side: Steam OpenID linking
+**Owned:** in Sprint 1, the Supabase dev and prod projects and their secret handling
+(TM11-11), the vector-store decision (TM11-14, written up as ADR 0002) and the walking
+skeleton, deployed web app and API end to end (TM11-19); in Sprint 2, the responsive layout
+with its Playwright checks (TM11-25). The metadata client's rate limiting and retries
+(TM11-33) and purchase-link enrichment (TM11-37). On the library side: Steam OpenID linking
 (TM11-44), import progress (TM11-49) and Xbox account linking (TM11-53, ADR 0001). The
-retrieval pipeline: the vector index and incremental re-embedding (TM11-40, 41, ADR 0002),
+retrieval pipeline: the vector index and incremental re-embedding (TM11-40, 41),
 semantic search (TM11-42), query parsing (TM11-62, 160) and hybrid retrieval (TM11-65).
 Ranking quality and resilience: explanation quality (TM11-70, 166), retry and graceful
 degradation (TM11-72), the response cache (TM11-73), and detail-panel retries with
