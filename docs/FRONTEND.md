@@ -357,9 +357,12 @@ Every pick on Discover takes feedback for REQ016, through
   history…" so it's announced) while loading; "No searches yet" with **Make your first
   search** (a link to Discover) when there's nothing; TM11-77's "History is temporarily
   unavailable" with **Try again** when the read fails or times out.
-- **Limit:** one request for the API's maximum of 50 (`HISTORY_PAGE_LIMIT`). At 50 the count
-  reads "Your 50 most recent searches", since older ones may exist. TM11-85 adds paging and
-  TM11-87 filters and re-running a query.
+- **Paging (TM11-85):** the page loads 20 searches (`HISTORY_PAGE_SIZE`, the API's
+  documented page size). **Load older searches** fetches the next page with the cursor
+  the last one returned and appends it (`appendPage()` never shows a search twice); the
+  button goes once the API returns no `next_cursor`. While older pages remain, the count
+  reads "Your N most recent searches". A failed older page keeps the list and shows Try
+  again beside it. TM11-87 adds filters and re-running a query.
 - **Navigation:** History is the third pill in the header. Below 390px the pill drops its
   icons and tightens padding and text so all four fit at 320px; `e2e/responsive.spec.ts`
   checks the page at every width.

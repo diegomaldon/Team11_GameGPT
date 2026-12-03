@@ -4,10 +4,10 @@
 import type { HistoryEntry, HistoryRecommendation } from "@/lib/api/types";
 
 /**
- * How many past searches the History page asks for: the API's maximum (50).
- * TM11-85 adds paging beyond it.
+ * Searches per page on the History page: the API's documented page size (TM11-85).
+ * "Load older searches" fetches the next page with the cursor the last one returned.
  */
-export const HISTORY_PAGE_LIMIT = 50;
+export const HISTORY_PAGE_SIZE = 20;
 
 function timeOf(iso: string): number {
   const t = Date.parse(iso);
@@ -27,13 +27,21 @@ export function newestFirst(items: readonly HistoryEntry[]): HistoryEntry[] {
 }
 
 /**
- * The count line above the list. At the page limit there may be older searches the API
- * didn't send, so it says "most recent" rather than implying that's all of them
- * (PR #77 review).
+ * The count line above the list. While older pages remain it says "most recent", so it
+ * never implies that's all of them (PR #77 review, TM11-85).
  */
-export function historyCountText(count: number, limit = HISTORY_PAGE_LIMIT): string {
-  if (count >= limit) return `Your ${limit} most recent searches`;
+export function historyCountText(count: number, hasMore = false): string {
+  if (hasMore) return `Your ${count} most recent searches`;
   return count === 1 ? "1 search" : `${count} searches`;
+}
+
+/**
+ * The list after loading an older page: what was shown, then the new page, each search
+ * once. The API's keyset paging shouldn't repeat one, but a retried request could.
+ */
+export function appendPage(shown: readonly HistoryEntry[], page: readonly HistoryEntry[]): HistoryEntry[] {
+  const seen = new Set(shown.map((e) => e.query_id));
+  return [...shown, ...page.filter((e) => !seen.has(e.query_id))];
 }
 
 /** Whether a timestamp parses, so `<time dateTime>` is only set to a valid value. */

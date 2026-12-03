@@ -116,6 +116,15 @@ describe("getHistory", () => {
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/history\?limit=5$/);
   });
 
+  it("asks for the next page with the cursor it was given (TM11-85)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response(200, { items: [], next_cursor: null }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHistory(20, "abc_DEF-12");
+
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/history\?limit=20&cursor=abc_DEF-12$/);
+  });
+
   it("passes on the server's db_unavailable code", async () => {
     vi.stubGlobal(
       "fetch",
