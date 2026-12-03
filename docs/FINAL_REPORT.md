@@ -267,6 +267,6 @@ Each member checks the whole report, then adds their name and the date here.
 | Team member | Reviewed | Date |
 |---|---|---|
 | Diego Maldonado | | |
-| Fred Joseph | | |
+| Fred Joseph | Yes | 2026-12-03 |
 | Maceo Morgan | Yes | 2026-12-03 |
 | Noah Merhai | | |
