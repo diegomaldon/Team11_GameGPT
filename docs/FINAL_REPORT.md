@@ -64,10 +64,10 @@ between 11 and 12.
 | REQ014 | Xbox account link and library import | TM11-50 (S4), TM11-53 (S5), TM11-56 (S6) | Met |
 | REQ015 | 3 to 5 ranked picks, each explained | TM11-65 (S9), TM11-69 (S10), TM11-70 (S10), TM11-71 (S10), TM11-75 (S11) | Met |
 | REQ016 | Feedback on a recommendation | TM11-82 (EC), TM11-83 (EC) | Met |
-| REQ037 | Profile and past recommendations | TM11-29 (S2), TM11-64 (S8), TM11-84 (EC), TM11-85 (S12) *in progress*, TM11-87 (S12) *in progress* | Met; Sprint 12 work open |
-| REQ038 | Store queries, results and feedback for reuse | TM11-17 (S1), TM11-64 (S8), TM11-86 (S12) *in progress* | Met; Sprint 12 work open |
+| REQ037 | Profile and past recommendations | TM11-29 (S2), TM11-64 (S8), TM11-84 (EC), TM11-85 (S12), TM11-87 (S12) *in progress* | Met; Sprint 12 work open |
+| REQ038 | Store queries, results and feedback for reuse | TM11-17 (S1), TM11-64 (S8), TM11-86 (S12) | Met |
 | REQ039 | Deployed, responsive web app | TM11-19 (S1), TM11-23 (S1), TM11-25 (S2) | Partly met: the web app is live at https://team11-gamegpt.vercel.app and responsive (TM11-25, `web/e2e/responsive.spec.ts`), but the API isn't hosted, so the live site shows sample data |
-| REQ040 | A recommendation within 10 seconds | TM11-68 (S9), TM11-72 (S11), TM11-73 (S11), TM11-77 (S11), TM11-90 (S12) *in progress*, TM11-182 (backlog) *to do* | Met at 1 and 5 users with the offline rank (p95 3.3 s); a real LLM rank adds its own time. At 10 users, 1 request in 20 fails: TM11-182 |
+| REQ040 | A recommendation within 10 seconds | TM11-68 (S9), TM11-72 (S11), TM11-73 (S11), TM11-77 (S11), TM11-90 (S12), TM11-182 (backlog) *to do* | Met at 1 and 5 users with the offline rank (p95 3.3 s); a real LLM rank adds its own time. At 10 users, 1 request in 20 fails: TM11-182 |
 | REQ041 | Security and privacy of user data | TM11-11 (S1), TM11-28 (S2), TM11-30 (S2), TM11-91 (S12), TM11-131 (S12) *in progress* | Partly met: the API trusts every caller until TM11-131 (#83) merges, and F1 (database grants) and F2 (three migrations missing on hosted) in the [security review](security-review.md) are fix-ready but not applied |
 
 Requirement numbers missing from this table have no labelled stories in Jira.
@@ -92,26 +92,26 @@ rollover, TM11-133, is the Sprint 6 Report story, not product work.
 | 10 | 6 | 21 | 21 | 0 | 24.8 |
 | 11 | 8 | 24 | 24 | 0 | 32.5 |
 | EC | 7 | 22 | 22 | 0 | 24.0 |
-| 12 | 18 | 66 | 16 so far | in progress | 28.8 so far |
+| 12 | 19 | 67 | 28 so far | in progress | 43.6 so far |
 
 - **Velocity:** 313 points done over Sprints 1 to 11 and EC, an average of 26 per sprint.
-  Sprint 12 is a 66-point push before the presentation.
+  Sprint 12 is a 67-point push before the presentation.
 - **Predictability:** every sprint before 12 finished what it committed, except the
   1-point Sprint 6 Report story, which moved from Sprint 5 to 6.
 - **Hours:** 339.2 hours logged in Jira over Sprints 1 to 11 and EC, an average of 28.3
-  per sprint, and 28.8 so far in Sprint 12 (counted Dec 2):
+  per sprint, and 43.6 so far in Sprint 12 (counted Dec 2, late evening):
 
   | Member | Sprints 1–11 and EC | Sprint 12 so far | Total |
   |---|---|---|---|
-  | Diego Maldonado | 77.5 | 14.8 | 92.3 |
-  | Fred Joseph | 95.0 | 0.0 | 95.0 |
+  | Diego Maldonado | 77.5 | 17.8 | 95.3 |
+  | Fred Joseph | 95.0 | 7.3 | 102.3 |
   | Maceo Morgan | 70.8 | 4.0 | 74.8 |
-  | Noah Merhai | 95.9 | 10.0 | 105.9 |
-  | **Team** | **339.2** | **28.8** | **368.0** |
+  | Noah Merhai | 95.9 | 14.5 | 110.4 |
+  | **Team** | **339.2** | **43.6** | **382.8** |
 
-- **Delivery:** 79 merged pull requests and 300 commits on `main`.
-- **Tests:** CI on `main` runs 1,191 API tests (1,118 offline and 73 against a seeded
-  Postgres) and 697 web tests. It fails a PR when API coverage drops under 90% (92.4%
+- **Delivery:** 83 merged pull requests and 312 commits on `main`.
+- **Tests:** CI on `main` runs 1,250 API tests (1,169 offline and 81 against a seeded
+  Postgres) and 705 web tests. It fails a PR when API coverage drops under 90% (92.7%
   on `main`) or when the PR's new code is under 80% covered (TM11-98).
 - **Latency (REQ040):** in the TM11-90 load test, with the offline rank, p95 end to
   end was 3.2 s at 1 user and 3.3 s at 5. At 10 users, 1 request in 20 failed on
