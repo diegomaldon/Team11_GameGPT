@@ -7,21 +7,24 @@ imports a library by hand or by CSV, then describes what they want in plain word
 ("a cozy farming game to play with friends"). The app answers with three ranked picks,
 each with a reason, where to buy it, and a way to give feedback.
 
-Every number below comes from Jira (project TM11) or the repo on 2026-12-02. Sprint 12
-is still running, so its rows will change before submission.
+Every number below comes from Jira (project TM11) or the repo on 2026-12-03, the day
+before the presentation. Sprint 12's row is a snapshot from that day: the only stories
+still open were this report and the poster (TM11-95).
 
 ## Contents
 
 - [Architecture](#architecture)
 - [Requirement traceability](#requirement-traceability)
 - [Sprint metrics](#sprint-metrics)
+- [Known issues](#known-issues)
 - [Lessons learned](#lessons-learned)
 - [Member sections](#member-sections)
 - [Team review](#team-review)
 
 ## Architecture
 
-The full design is in [ARCHITECTURE.md](ARCHITECTURE.md). In short:
+The full design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the SysML and UML models
+updated to what was built are in [MODELS.md](MODELS.md). In short:
 
 - **Web:** Next.js (App Router) and Tailwind in `web/`. Supabase Auth handles sign-in
   (email and Google), and the browser sends the access token to the API.
@@ -36,10 +39,10 @@ The full design is in [ARCHITECTURE.md](ARCHITECTURE.md). In short:
   explain each one. Each stage is timed and sent back as a `Server-Timing` header.
 - **Delivery:** GitHub Actions runs lint, typecheck, unit tests, API tests,
   seeded-database tests and a coverage gate on every PR. `main` needs one
-  approval and an up-to-date branch. Vercel builds the web app from every PR and
-  every push to `main`. The API's Render service is configured but not provisioned,
-  so the hosted web app shows fixture data; the full demo runs locally from
-  [RUNBOOK.md](RUNBOOK.md).
+  approval and an up-to-date branch. Every push to `main` deploys the web app to
+  Vercel (https://team11-gamegpt.vercel.app) and the API to Render
+  (https://gamegpt-api.onrender.com, from `render.yaml`). Setup and the demo reset
+  are in [RUNBOOK.md](RUNBOOK.md).
 
 ## Requirement traceability
 
@@ -52,23 +55,23 @@ between 11 and 12.
 | REQ001 | Email and password account, kept signed in | TM11-24 (S1), TM11-27 (S2) | Met |
 | REQ002 | Google sign-in | TM11-26 (S2), TM11-27 (S2) | Met |
 | REQ003 | Manage and disconnect linked platforms | TM11-52 (S5), TM11-61 (S8) | Met |
-| REQ004 | Manual and CSV library import | TM11-54 (S5), TM11-55 (S5) | Met |
+| REQ004 | Manual and CSV library import | TM11-54 (S5), TM11-55 (S5) | Re-scoped: add a catalogue game by hand or by CSV, for Epic and Xbox ([MODELS.md](MODELS.md#req004-import-epic-games-library)) |
 | REQ005 | Delete the account and all its data | TM11-31 (S3) | Met |
 | REQ006 | Import progress and library refresh | TM11-49 (S4), TM11-60 (S8) | Met |
 | REQ007 | Never recommend a game the user owns | TM11-48 (S4), TM11-57 (S7), TM11-58 (S7), TM11-59 (S7), TM11-66 (S9) | Met |
 | REQ008 | Platform availability and ownership badges | TM11-36 (S3), TM11-58 (S7), TM11-80 (EC) | Met |
 | REQ009 | Game detail view | TM11-78 (S11), TM11-79 (EC) | Met |
-| REQ010 | Steam account link and library sync | TM11-44 (S3), TM11-45 (S3), TM11-46 (S4), TM11-47 (S4), TM11-48 (S4), TM11-50 (S4) | Met |
+| REQ010 | Steam account link and library sync | TM11-44 (S3), TM11-45 (S3), TM11-46 (S4), TM11-47 (S4), TM11-48 (S4), TM11-50 (S4) | Met; the sync can't yet write to the hosted database ([Known issues](#known-issues)) |
 | REQ011 | Natural-language search over the catalogue | TM11-34 (S3), TM11-38 (S6), TM11-42 (S7), TM11-62 (S8), TM11-65 (S9), TM11-74 (S10) | Met |
 | REQ012 | Where-to-buy links | TM11-37 (S4), TM11-81 (EC) | Met |
-| REQ014 | Xbox account link and library import | TM11-50 (S4), TM11-53 (S5), TM11-56 (S6) | Met |
+| REQ014 | Xbox account link and library import | TM11-50 (S4), TM11-53 (S5), TM11-56 (S6) | Re-scoped: links by Microsoft sign-in and imports the title history on request, since Microsoft has no owned-games API for us; never tried with a live Xbox account ([MODELS.md](MODELS.md#req014-link-xbox-account)) |
 | REQ015 | 3 to 5 ranked picks, each explained | TM11-65 (S9), TM11-69 (S10), TM11-70 (S10), TM11-71 (S10), TM11-75 (S11) | Met |
 | REQ016 | Feedback on a recommendation | TM11-82 (EC), TM11-83 (EC) | Met |
-| REQ037 | Profile and past recommendations | TM11-29 (S2), TM11-64 (S8), TM11-84 (EC), TM11-85 (S12), TM11-87 (S12) *in progress* | Met; Sprint 12 work open |
+| REQ037 | Profile and past recommendations | TM11-29 (S2), TM11-64 (S8), TM11-84 (EC), TM11-85 (S12), TM11-87 (S12) | Met |
 | REQ038 | Store queries, results and feedback for reuse | TM11-17 (S1), TM11-64 (S8), TM11-86 (S12) | Met |
-| REQ039 | Deployed, responsive web app | TM11-19 (S1), TM11-23 (S1), TM11-25 (S2) | Partly met: the web app is live at https://team11-gamegpt.vercel.app and responsive (TM11-25, `web/e2e/responsive.spec.ts`), but the API isn't hosted, so the live site shows sample data |
+| REQ039 | Deployed, responsive web app | TM11-19 (S1), TM11-23 (S1), TM11-25 (S2) | Met: web app on Vercel, API on Render, responsive (TM11-25, `web/e2e/responsive.spec.ts`). The free Render plan sleeps after 15 idle minutes |
 | REQ040 | A recommendation within 10 seconds | TM11-68 (S9), TM11-72 (S11), TM11-73 (S11), TM11-77 (S11), TM11-90 (S12), TM11-182 (backlog) *to do* | Met at 1 and 5 users with the offline rank (p95 3.3 s); a real LLM rank adds its own time. At 10 users, 1 request in 20 fails: TM11-182 |
-| REQ041 | Security and privacy of user data | TM11-11 (S1), TM11-28 (S2), TM11-30 (S2), TM11-91 (S12), TM11-131 (S12) *in progress* | Partly met: the API trusts every caller until TM11-131 (#83) merges, and F1 (database grants) and F2 (three migrations missing on hosted) in the [security review](security-review.md) are fix-ready but not applied |
+| REQ041 | Security and privacy of user data | TM11-11 (S1), TM11-28 (S2), TM11-30 (S2), TM11-91 (S12), TM11-131 (S12) | Partly met: the API verifies Supabase tokens (TM11-131), and F1 (database grants) and F2 (three missing migrations) from the [security review](security-review.md) are applied on hosted. The Sprint 2 privacy policy is still a static page that registration doesn't show ([MODELS.md](MODELS.md), note 2) |
 
 Requirement numbers missing from this table have no labelled stories in Jira.
 
@@ -92,31 +95,63 @@ rollover, TM11-133, is the Sprint 6 Report story, not product work.
 | 10 | 6 | 21 | 21 | 0 | 24.8 |
 | 11 | 8 | 24 | 24 | 0 | 32.5 |
 | EC | 7 | 22 | 22 | 0 | 24.0 |
-| 12 | 19 | 67 | 28 so far | in progress | 43.6 so far |
+| 12 | 19 | 67 | 59 (Dec 3) | none | 62.6 (Dec 3) |
 
 - **Velocity:** 313 points done over Sprints 1 to 11 and EC, an average of 26 per sprint.
-  Sprint 12 is a 67-point push before the presentation.
+  Sprint 12 was a 67-point push before the presentation, and 59 were done by Dec 3.
+  The velocity chart and the two biggest estimation misses are in
+  [RETROSPECTIVE.md](RETROSPECTIVE.md).
 - **Predictability:** every sprint before 12 finished what it committed, except the
   1-point Sprint 6 Report story, which moved from Sprint 5 to 6.
 - **Hours:** 339.2 hours logged in Jira over Sprints 1 to 11 and EC, an average of 28.3
-  per sprint, and 43.6 so far in Sprint 12 (counted Dec 2, late evening):
+  per sprint, and 62.6 in Sprint 12 (counted Dec 3):
 
-  | Member | Sprints 1–11 and EC | Sprint 12 so far | Total |
+  | Member | Sprints 1–11 and EC | Sprint 12 | Total |
   |---|---|---|---|
-  | Diego Maldonado | 77.5 | 17.8 | 95.3 |
-  | Fred Joseph | 95.0 | 7.3 | 102.3 |
-  | Maceo Morgan | 70.8 | 4.0 | 74.8 |
-  | Noah Merhai | 95.9 | 14.5 | 110.4 |
-  | **Team** | **339.2** | **43.6** | **382.8** |
+  | Diego Maldonado | 77.5 | 22.7 | 100.2 |
+  | Fred Joseph | 95.0 | 13.2 | 108.2 |
+  | Maceo Morgan | 70.8 | 9.7 | 80.5 |
+  | Noah Merhai | 95.9 | 17.0 | 112.9 |
+  | **Team** | **339.2** | **62.6** | **401.8** |
 
-- **Delivery:** 83 merged pull requests and 312 commits on `main`.
-- **Tests:** CI on `main` runs 1,250 API tests (1,169 offline and 81 against a seeded
-  Postgres) and 705 web tests. It fails a PR when API coverage drops under 90% (92.7%
-  on `main`) or when the PR's new code is under 80% covered (TM11-98).
+- **Delivery:** 92 merged pull requests before this report, and 364 commits on `main`.
+- **Tests:** CI on `main` runs 1,363 API tests (1,279 offline and 84 against a seeded
+  Postgres), 794 web unit tests and the Playwright end-to-end suite. It fails a PR when
+  API coverage drops under 90% (92.9% on `main`) or when the PR's new code is under 80%
+  covered (TM11-98).
 - **Latency (REQ040):** in the TM11-90 load test, with the offline rank, p95 end to
   end was 3.2 s at 1 user and 3.3 s at 5. At 10 users, 1 request in 20 failed on
   database connections
   ([OBSERVABILITY.md](OBSERVABILITY.md#load-test--tm11-90)).
+
+## Known issues
+
+From the TM11-96 bug bash ([triage](../artifacts/sprint12/tm11-96-bug-bash.md)). Each
+one is left on purpose and has a workaround or a filed fix.
+
+- **Library writes on the hosted database.** Steam sync, CSV upload, Add game and Xbox
+  import write `owned_games` with the local schema's columns, which the hosted table
+  doesn't have, so they fail there ([steam-library.md](steam-library.md), "Known gap").
+  The demo account's library is loaded by `scripts/seed_demo.py --hosted` instead.
+- **Concurrency above about 10 users (REQ040).** Each pipeline step opens its own
+  database connection, and Supabase's session pooler allows 15 clients. So 1 search
+  in 20 failed at 10 concurrent users. One user is well inside the 10 s limit. Fix: a
+  shared connection pool (TM11-182).
+- **Latency was measured without the LLM.** The TM11-90 numbers used the offline
+  ranking, so the LLM call's time isn't in them. `scripts/demo_preflight.py` times one
+  real search against the deployed API.
+- **Offline ranking quality.** Without an LLM key, or when every provider fails,
+  picks come back in retrieval order with a reason that quotes the request. It's a
+  designed fallback (TM11-72), but the picks are weaker.
+- **Local and hosted schemas differ.** The local and CI database is an older slice
+  with no platforms or critic scores, so locally the detail panel shows "Unavailable"
+  for both. Hosted is unaffected.
+- **Feedback exclusion window.** A game marked Not interested or Already played is
+  excluded while it's among the user's newest 200 reactions.
+- **Session edge case.** If a refreshed session is still refused by the API, the user
+  is told to sign in again, but isn't signed out automatically.
+- **Render cold start.** The free plan sleeps after about 15 idle minutes and takes
+  about a minute to wake. Open `/api/health` before a demo.
 
 ## Lessons learned
 
@@ -131,11 +166,12 @@ These are team-level. Each member's own lessons are in their section.
   the end of the sprint, keeps that short.
 - **Measure under load, not only one request at a time.** TM11-68 timed each stage and
   everything looked fast. Only the load test showed the connection limit.
-- **Schedule security debt early.** Every route on `main` still acts as one demo user
-  until TM11-131 (#83) merges. The gap was filed in Sprint 5 but kept losing to feature
-  work.
+- **Schedule security debt early.** Every route on `main` acted as one demo user until
+  TM11-131 merged on Dec 3, two days before the presentation. The gap was filed in
+  Sprint 5 but kept losing to feature work.
 - **Keep one schema.** The local and hosted schemas named the games key differently
-  (`id` and `game_id`), and that only showed up late, in a review.
+  (`id` and `game_id`), and that only showed up late, in a review. The same split is
+  why library imports still can't write to hosted.
 
 ## Member sections
 
@@ -153,7 +189,7 @@ Sprint 12 JWT verification (TM11-131), the load test (TM11-90) and this report.
 Scrum master for Sprint 12.
 
 **Went well:** writing tests first kept the bigger changes safe to merge. TM11-131
-touched every user route and passes the whole suite in review. Pulling the
+touched every user route and merged with the whole suite passing. Pulling the
 CIS453 rainy-day scenarios straight into TM11-77 gave the error states copy that
 matched the design.
 
@@ -266,7 +302,7 @@ Each member checks the whole report, then adds their name and the date here.
 
 | Team member | Reviewed | Date |
 |---|---|---|
-| Diego Maldonado | | |
+| Diego Maldonado | Yes | 2026-12-03 |
 | Fred Joseph | Yes | 2026-12-03 |
 | Maceo Morgan | Yes | 2026-12-03 |
 | Noah Merhai | | |
