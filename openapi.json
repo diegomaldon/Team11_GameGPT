@@ -173,6 +173,24 @@
         "operationId": "history_api_history_get",
         "parameters": [
           {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `next_cursor` from the previous page. Omit for the first page.",
+              "title": "Cursor"
+            },
+            "description": "The `next_cursor` from the previous page. Omit for the first page."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1536,6 +1554,18 @@
             "type": "array",
             "title": "Items",
             "description": "Newest first."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass back as `cursor` for the next, older page. Null on the last page."
           }
         },
         "type": "object",
@@ -1543,7 +1573,7 @@
           "items"
         ],
         "title": "HistoryResponse",
-        "description": "Body returned from GET /api/history."
+        "description": "Body returned from GET /api/history: one page of past queries (TM11-85)."
       },
       "LibraryItem": {
         "properties": {

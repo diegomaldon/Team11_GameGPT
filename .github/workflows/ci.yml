@@ -347,6 +347,12 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_api_contract.py -v
 
+      # TM11-85. History is paged by cursor: a page of 20 by default, stable order
+      # across pages (keyset on created_at, query_id), 120 entries walked. DB faked.
+      - name: Pytest — history pagination
+        working-directory: .
+        run: python -m pytest api/tests/test_history_paging.py -v
+
       # TM11-88. The demo seed's data and flags; the database is faked.
       - name: Pytest — demo seed script
         working-directory: .
@@ -441,6 +447,10 @@ jobs:
 
       - name: Verify the demo account
         run: python scripts/seed_demo.py --check
+
+      # TM11-85 AC-03: 120 seeded history entries paged through on real Postgres.
+      - name: Pytest — history pagination on the seeded database
+        run: python -m pytest api/tests/test_history_paging_db.py -v
 
       # TM11-43: a filtered search must equal the full ranking with the
       # non-matching games struck out, checked on the seeded catalogue.

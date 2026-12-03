@@ -251,7 +251,8 @@ async def test_history_is_read_by_user_newest_first_and_limited(monkeypatch, sha
     (sql, params), = db.cursor.executed
     assert "where user_id = %s" in sql
     assert "order by created_at desc" in sql
-    assert params == (str(USER), 7)
+    # TM11-85: no cursor on the first page, so both cursor params are null.
+    assert params == (str(USER), None, None, None, 7)
 
 
 @pytest.mark.asyncio
@@ -426,7 +427,7 @@ ENTRY = {
 def listed(monkeypatch) -> list[tuple]:
     calls: list[tuple] = []
 
-    async def fake_list(user_id, *, limit):
+    async def fake_list(user_id, *, limit, before=None):
         calls.append((user_id, limit))
         return [HistoryEntry(**ENTRY)]
 
@@ -441,13 +442,14 @@ def test_history_returns_the_dev_users_queries(listed):
     [item] = resp.json()["items"]
     assert item["query"] == "cozy farming"
     assert item["recommendations"][0]["title"] == "Stardew Valley"
-    assert listed == [(UUID(get_settings().dev_user_id), 20)]
+    # TM11-85: one more than the page of 20, to know whether an older page exists.
+    assert listed == [(UUID(get_settings().dev_user_id), 21)]
 
 
 @pytest.mark.parametrize("limit", [1, 50])
 def test_history_limit_is_passed_through(listed, limit):
     TestClient(create_app()).get("/api/history", params={"limit": limit})
-    assert listed[-1][1] == limit
+    assert listed[-1][1] == limit + 1  # the extra row only says whether there's more
 
 
 @pytest.mark.parametrize("limit", [0, 51, -1])
@@ -459,7 +461,7 @@ def test_history_limit_out_of_range_is_rejected(listed, limit):
 
 
 def test_history_db_failure_is_a_503_without_the_cause(monkeypatch):
-    async def fail(user_id, *, limit):
+    async def fail(user_id, *, limit, before=None):
         raise RuntimeError("connection to db.secret-host lost")
 
     monkeypatch.setattr(repositories, "list_query_history", fail)
