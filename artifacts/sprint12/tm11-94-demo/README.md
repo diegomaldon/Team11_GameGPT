@@ -18,7 +18,7 @@ made with `npm run demo:record` (`web/demo/walkthrough.spec.ts`).
 | 1. sign in | 0.51 s | Supabase answered by the spec |
 | 2. library | 0.59 s | 7 games |
 | 3. search | 1.31 s | 0.13 s from the click to the cards; the rest is typing. Server-Timing: parse 15 ms, embed 28 ms, retrieve 15 ms, filter 11 ms, rank 0.3 ms, total 70 ms |
-| 4. open a pick | 0.04 s | the detail opens from the search's own data |
+| 4. open a pick | 0.04 s | a cache hit: Discover prefetches each pick's `GET /api/games/{id}` as the cards appear. Against hosted that GET takes about 2 s, so pause on the cards before opening one |
 | 5. feedback | 0.11 s | Not interested on Rust, saved (201) |
 | 6. history | 0.49 s | the new search is the newest entry |
 

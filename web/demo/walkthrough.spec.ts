@@ -191,8 +191,11 @@ test("the demo walkthrough", async ({ page }, testInfo) => {
 
   const detailLabel = "4. A pick's detail: genres, tags, platforms and where to buy";
   await step("open a pick", detailLabel, async () => {
-    // The detail opens from what the search already returned, so there is no request to
-    // wait on: the dialog's own sections are the signal.
+    // The panel loads GET /api/games/{id}, which Discover prefetched when the cards
+    // appeared (TM11-78), so locally it is already cached and this times a cache hit.
+    // Against hosted each GET takes about 2 s; the script pauses on the cards first.
+    // The prefetch may have finished before this step, so the dialog's sections are the
+    // signal, not the request.
     const first = picks[0];
     await page.getByRole("button", { name: `${first.title}, open details` }).click();
     const dialog = page.getByRole("dialog");
