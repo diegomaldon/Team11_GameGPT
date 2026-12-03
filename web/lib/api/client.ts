@@ -36,6 +36,7 @@ import {
 import { ApiError, NETWORK_ERROR_CODE, readErrorDetail, REQUEST_TIMEOUT_CODE } from "./apiError";
 import { getAccessToken } from "../auth/token";
 import { newRequestId, setLastRequestId } from "../observability";
+import type { HistoryQuery } from "@/lib/history/filters";
 import type {
   CsvCommitResponse,
   CsvPlatform,
@@ -174,16 +175,25 @@ export async function getLibrary(): Promise<LibraryResponse> {
 /**
  * GET /api/history — one page of the user's past searches, newest first (REQ037).
  * Pass the previous page's `next_cursor` as `cursor` for the next, older page; it is
- * null on the last page (TM11-85).
+ * null on the last page (TM11-85). `filters` narrows it by text and date (TM11-87); send
+ * the same filters with every page.
  */
-export async function getHistory(limit = 20, cursor?: string | null): Promise<HistoryResponse> {
+export async function getHistory(
+  limit = 20,
+  cursor?: string | null,
+  filters: HistoryQuery = {},
+): Promise<HistoryResponse> {
   if (USE_FIXTURES) {
     await sleep(300);
-    return fixtureGetHistory(limit, cursor);
+    return fixtureGetHistory(limit, cursor, filters);
   }
-  const query = `limit=${encodeURIComponent(limit)}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) params.set("cursor", cursor);
+  if (filters.q) params.set("q", filters.q);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
   return (await request<HistoryResponse>(
-    `/api/history?${query}`,
+    `/api/history?${params.toString()}`,
     {},
     { timeoutMs: READ_TIMEOUT_MS },
   )) as HistoryResponse;

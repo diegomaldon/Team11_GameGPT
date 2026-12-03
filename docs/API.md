@@ -244,6 +244,13 @@ verifies sign-ins, that user is the dev user, like every other route.
 |-------|------|-------|
 | `limit` | integer | page size: how many past queries, 1–50, **default 20** (TM11-85) |
 | `cursor` | string | the previous page's `next_cursor`; omit for the first page |
+| `q` | string | only queries whose text contains this, ignoring case; up to 200 chars (TM11-87) |
+| `from` | datetime | only queries saved at or after this time (TM11-87) |
+| `to` | datetime | only queries saved before this time (TM11-87) |
+
+**Filters (TM11-87).** `q`, `from` and `to` combine. `%` and `_` in `q` are matched
+literally. A time sent without a zone is read as UTC. Send the same filters with every
+page's `cursor`; change them and start again without one.
 
 **Paging (TM11-85).** Pages are cursor-based, not offset-based. Each page holds the
 queries older than the last one the client already has, ordered by
@@ -286,7 +293,12 @@ opaque: pass it back exactly as given.
 
 - **422**: `limit` outside 1–50.
 - **422** `invalid_cursor`: a `cursor` this API didn't issue (edited, truncated or from elsewhere).
+- **422** `invalid_range`: `from` isn't before `to`.
 - **503** `db_unavailable`: the read failed; the cause is only logged.
+
+**Re-running a past query (TM11-87)** has no endpoint of its own: send its text to
+`POST /api/recommend`. That uses the current library and saves the run as a new
+history entry, like any other search.
 
 **Example**
 ```bash
