@@ -16,12 +16,19 @@ The same query against the same library is answered from RESPONSE_CACHE
 (TM11-73) without running the pipeline. The key includes a fingerprint of the
 user's owned games, so any library change misses. A hit still gets a new
 query_id and is saved to history like any other answer.
+
+The user's feedback (TM11-86) shifts retrieval toward what they wishlisted and
+away from what they weren't interested in. The profile's fingerprint is part of
+the cache key too, so new feedback is felt on the very next query. A failed
+feedback read only means unweighted results, never a failed recommend.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from typing import Awaitable, TypeVar
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
@@ -36,6 +43,7 @@ from api.services import (
     RAGPipeline,
     VectorStore,
 )
+from api.services.feedback_weighting import EMPTY_PROFILE, FeedbackProfile, load_profile
 from api.services.query_history import record_query
 from api.services.rag_pipeline import RecommendOutcome
 from api.services.response_cache import (
@@ -44,6 +52,8 @@ from api.services.response_cache import (
     cache_key,
     log_lookup,
 )
+
+T = TypeVar("T")
 
 router = APIRouter(tags=["recommend"])
 log = logging.getLogger("gamegpt.recommend")
@@ -75,6 +85,23 @@ async def _library_fingerprint(dedup: DeduplicationService, user_id: UUID) -> st
         return None
 
 
+async def _timed(read: Awaitable[T]) -> tuple[T, float]:
+    """The read's result and how long it took, in milliseconds."""
+    started = time.perf_counter()
+    result = await read
+    return result, (time.perf_counter() - started) * 1000
+
+
+async def _feedback_profile(user_id: UUID) -> FeedbackProfile:
+    """The user's feedback profile, or an empty one if it can't be read."""
+    try:
+        return await load_profile(user_id)
+    except Exception:
+        # Feedback only fine-tunes retrieval: answer without it.
+        log.warning("recommend.feedback_unavailable", exc_info=True)
+        return EMPTY_PROFILE
+
+
 @router.post("/recommend", response_model=RecommendResponse)
 async def recommend(
     req: RecommendRequest, background_tasks: BackgroundTasks, response: Response
@@ -91,17 +118,31 @@ async def recommend(
     )
 
     timings = StageTimings()
-    started = time.perf_counter()
-    fingerprint = await _library_fingerprint(dedup, user_id)
-    lookup_ms = (time.perf_counter() - started) * 1000
-    key = cache_key(user_id, req.query, fingerprint) if fingerprint is not None else None
+    # Independent reads, so they run together. Each is timed on its own: lookup_ms
+    # stays the library fingerprint read that log_lookup documents (TM11-73).
+    (fingerprint, lookup_ms), (profile, feedback_ms) = await asyncio.gather(
+        _timed(_library_fingerprint(dedup, user_id)),
+        _timed(_feedback_profile(user_id)),
+    )
+    log.info("recommend.feedback_profile", extra={
+        "feedback_ms": round(feedback_ms, 1),
+        "reactions": profile.reactions,
+        "genres": len(profile.genres), "tags": len(profile.tags),
+        "excluded": len(profile.excluded_ids),
+    })
+    key = (
+        cache_key(user_id, req.query, f"{fingerprint}|fb:{profile.fingerprint}")
+        if fingerprint is not None else None
+    )
     cached = RESPONSE_CACHE.get(key) if key is not None else None
     try:
         if cached is not None:
             outcome = _copy_of(cached)
             log_lookup(RESPONSE_CACHE, hit=True, lookup_ms=lookup_ms)
         else:
-            outcome = await pipeline.recommend_outcome(user_id, req.query, timings=timings)
+            outcome = await pipeline.recommend_outcome(
+                user_id, req.query, timings=timings, profile=profile
+            )
             store = key is not None and (
                 outcome.notice is None or outcome.notice.code not in UNCACHEABLE_NOTICES
             )

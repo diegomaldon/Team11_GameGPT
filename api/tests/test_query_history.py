@@ -340,7 +340,7 @@ class FakePipeline:
     def __init__(self, *args, **kwargs) -> None:
         pass
 
-    async def recommend_outcome(self, user_id, query, *, timings=None):
+    async def recommend_outcome(self, user_id, query, *, timings=None, profile=None):
         return RecommendOutcome(RESULTS)
 
 

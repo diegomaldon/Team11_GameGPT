@@ -229,6 +229,47 @@ async def insert_feedback(user_id: UUID, req: FeedbackRequest) -> FeedbackRespon
     )
 
 
+# TM11-86. The user's latest reactions with the id, genres and tags of the game
+# each was about, for the feedback profile. Only the user's own rows: hosted
+# through f.user_id, local through the query they own. A reaction with no
+# feedback_type (a legacy thumbs-up) or no game to point at is left out.
+_FEEDBACK_SIGNALS_SQL = {
+    "hosted": "select f.feedback_type::text, r.game_id, g.genres, g.tags "
+              "from public.recommendation_feedback f "
+              "join public.recommendations r on r.recommendation_id = f.recommendation_id "
+              "join public.games g on g.game_id = r.game_id "
+              "where f.user_id = %s "
+              "order by f.created_at desc limit %s",
+    "legacy": "select f.feedback_type, f.game_id, g.genres, g.tags "
+              "from recommendation_feedback f "
+              "join queries q on q.id = f.query_id "
+              "join games g on g.id = f.game_id "
+              "where q.user_id = %s and f.feedback_type is not null "
+              "order by f.created_at desc limit %s",
+}
+
+
+# The profile only fine-tunes a recommend, which answers without it: one retry,
+# not two, before giving up (PR #84 review).
+_OPTIONAL_READ_RETRY = {**_RETRY, "stop": stop_after_attempt(2)}
+
+
+@retry(**_OPTIONAL_READ_RETRY)
+async def list_feedback_signals(
+    user_id: UUID, *, limit: int,
+) -> list[tuple[str, UUID | None, list, list]]:
+    """The user's last `limit` reactions as (feedback_type, game_id, genres, tags), newest first."""
+    shape = await catalogue_shape()
+    async with connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(_FEEDBACK_SIGNALS_SQL[shape], (str(user_id), limit))
+            rows = await cur.fetchall()
+    return [
+        (t, _as_uuid(game_id), list(genres or []), list(tags or []))
+        for t, game_id, genres, tags in rows
+    ]
+
+
 # ─────────────────────────── library flow ───────────────────────────
 
 
