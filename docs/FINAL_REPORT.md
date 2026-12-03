@@ -167,7 +167,38 @@ end to end, not in the last week.
 
 ### Maceo Morgan
 
-*To be written by Maceo.*
+**Owned:** in Sprint 1, the core database schema from the CIS453 structure diagram
+(TM11-17) and the metadata prototype (TM11-32); in Sprint 2, row-level security on the
+user-scoped tables (TM11-30) and structured logging with error tracking (TM11-20). The
+catalogue ingestion job with its validation and run reports (TM11-34, 35). On the
+library side: the idempotent owned-games upsert (TM11-47), library sorting, search and
+paging (TM11-51), the linked accounts page (TM11-52) and Xbox import (TM11-56). The
+test harness and seeded demo data (TM11-88), the API contracts for the frontend
+(TM11-21) and the owned-game filter (TM11-58) behind REQ007. On recommendation quality:
+the 20-prompt benchmark (TM11-63), the retrieval evaluation against it (TM11-67),
+rebuilding the hosted catalogue without RAWG (TM11-159) and the LLM ranking prompt and
+response parsing (TM11-69). The UI overhaul (TM11-142) and the game detail panel
+(TM11-78). Feedback actions and their storage (TM11-82, 83). In Sprint 12:
+feedback-weighted retrieval (TM11-86), the end-to-end test of the demo path (TM11-89),
+the demo script and fallback recording (TM11-94) and the final bug bash (TM11-96). Scrum
+master for Sprints 2, 6 and 10.
+
+**Went well:** building the seeded demo account early. The TM11-88 harness from Sprint 6
+ended up under nearly everything that came after: the seeded-database CI job, the
+end-to-end test, the demo recording and the morning-of preflight all start from it.
+Fixing the benchmark before tuning anything meant ranking changes were judged against
+the same 20 prompts, not against whichever query looked good that day. Reviews earned
+their time in the last sprint too. They caught a stale cache that brought rejected games
+back, a schema mismatch that broke library import locally, and a Settings page still
+showing the mock user, all before the presentation.
+
+**Would change:** I'd write the end-to-end test alongside the seeded data in Sprint 6,
+not in the final sprint. Once it really ran an import, it found a bug in
+`list_catalogue_games` that had been on `main` since TM11-54, hidden because every
+local test reused seeded rows. I'd also keep the local schema in step with the hosted
+one, since that gap is what hid it. And I'd get each PR onto `main` as soon as it's
+approved: TM11-82's feedback buttons were merged into another feature branch and didn't
+reach `main` until I noticed and opened #85, a sprint later.
 
 ### Noah Merhai
 
@@ -206,5 +237,5 @@ Each member checks the whole report, then adds their name and the date here.
 |---|---|---|
 | Diego Maldonado | | |
 | Fred Joseph | | |
-| Maceo Morgan | | |
+| Maceo Morgan | Yes | 2026-12-03 |
 | Noah Merhai | | |
