@@ -252,7 +252,8 @@ async def test_history_is_read_by_user_newest_first_and_limited(monkeypatch, sha
     assert "where user_id = %s" in sql
     assert "order by created_at desc" in sql
     # TM11-85: no cursor on the first page, so both cursor params are null.
-    assert params == (str(USER), None, None, None, 7)
+    # TM11-87: no filters either, so their params are null too.
+    assert params == (str(USER), None, None, None, None, None, None, None, None, None, 7)
 
 
 @pytest.mark.asyncio
@@ -427,7 +428,7 @@ ENTRY = {
 def listed(monkeypatch) -> list[tuple]:
     calls: list[tuple] = []
 
-    async def fake_list(user_id, *, limit, before=None):
+    async def fake_list(user_id, *, limit, before=None, **filters):
         calls.append((user_id, limit))
         return [HistoryEntry(**ENTRY)]
 
@@ -461,7 +462,7 @@ def test_history_limit_out_of_range_is_rejected(listed, limit):
 
 
 def test_history_db_failure_is_a_503_without_the_cause(monkeypatch):
-    async def fail(user_id, *, limit, before=None):
+    async def fail(user_id, *, limit, before=None, **filters):
         raise RuntimeError("connection to db.secret-host lost")
 
     monkeypatch.setattr(repositories, "list_query_history", fail)

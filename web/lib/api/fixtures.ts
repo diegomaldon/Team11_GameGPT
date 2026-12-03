@@ -184,7 +184,11 @@ export function fixtureGetGame(gameId: string): GameDetail {
 }
 
 /** GET /api/history: one past search, built from the recommend fixture (TM11-77). */
-export function fixtureGetHistory(limit = 20, cursor?: string | null): HistoryResponse {
+export function fixtureGetHistory(
+  limit = 20,
+  cursor?: string | null,
+  filters: { q?: string } = {},
+): HistoryResponse {
   const past = fixtureRecommend("a chill game I can play while listening to a podcast");
   const entry = {
     query_id: past.query_id,
@@ -199,8 +203,10 @@ export function fixtureGetHistory(limit = 20, cursor?: string | null): HistoryRe
       generated_at: "2026-11-03T15:00:00Z",
     })),
   };
-  // One canned search, so there is never an older page (TM11-85).
-  return { items: cursor ? [] : [entry].slice(0, limit), next_cursor: null };
+  // One canned search, so there is never an older page (TM11-85). The text filter
+  // applies (TM11-87); the canned search's date is fixed, so dates aren't simulated.
+  const matches = !filters.q || entry.query.toLowerCase().includes(filters.q.toLowerCase());
+  return { items: cursor || !matches ? [] : [entry].slice(0, limit), next_cursor: null };
 }
 
 // Feedback stored this session, keyed `${query_id}:${rank}`, so fixture mode keeps the
