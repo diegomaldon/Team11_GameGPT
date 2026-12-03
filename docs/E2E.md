@@ -7,23 +7,28 @@ job on every PR.
 |---|---|---|---|
 | **Critical demo path** | `web/playwright.critical.config.ts` | Next app, FastAPI, seeded Postgres | `npm run test:e2e:critical` |
 | Mocked suite | `web/playwright.config.ts` | Next app only; the spec answers the API | `npm run test:e2e` |
-| Quarantine | either, `@quarantine` tag | as its suite | `npm run test:e2e:quarantine` |
+| Quarantine | `web/playwright.config.ts`, `@quarantine` tag | as the mocked suite | `npm run test:e2e:quarantine` |
 
 ## The critical demo path
 
 `web/e2e/critical/demo-path.spec.ts` walks the graded demo in one test, with one
 step per stage, so a failure names the stage it broke at:
 
+0. **Empty the Steam library**: real `DELETE /api/library/platforms/steam`.
+   Without a Steam key the sync reuses whatever library the account already
+   has, so on the seeded account it would import nothing (PR #86 review).
 1. **Register** a new account on `/register`
 2. **Link Steam** from Settings
-3. **Sync the library**. The import job runs on the real API (202, then `succeeded`).
-4. **See the library**: `GET /api/library` from the seeded database
+3. **Sync the library**. The import job runs on the real API (202, then
+   `succeeded`) and imports Steam's built-in fallback library, matched against
+   the real catalogue (`synced` and `matched` both above 0).
+4. **See the library**: `GET /api/library`, the games step 3 imported
 5. **Run a query**: real `POST /api/recommend`, and nothing returned is owned
 6. **Open a game's detail**: real `GET /api/games/{id}`
 7. **Leave feedback**: real `POST /api/feedback` stores it, then a repeat read
    shows exactly what the database holds
-8. **Find the search on History**: real `GET /api/history`; the newest entry
-   is this run's query with its picks. History doesn't show feedback yet, so
+8. **Find the search on History**: real `GET /api/history`; its newest entry
+   has this run's `query_id`, and the page shows it first with its picks. History doesn't show feedback yet, so
    step 7's read-back is what checks the stored feedback.
 
 ### What's stubbed, and why
@@ -42,14 +47,16 @@ ranking (no LLM key) and Steam's seeded fallback (no `STEAM_API_KEY`). A run
 spends nothing and gives the same answers every time. The config blanks those
 keys explicitly, so a developer's `.env` can't leak real ones into a run.
 
-**Known gap:** until TM11-131 (JWT verification) lands, the API acts as
+**Dev mode, on purpose.** TM11-131 (#83) makes the API verify Supabase JWTs
+when `SUPABASE_URL` or `SUPABASE_JWT_SECRET` is set. The spec's session is
+fake, so the config blanks both and the API stays in dev mode, acting as
 `DEV_USER_ID` whatever token it gets. The API half of the path is the seeded
 demo account, not the newly registered user.
 
 ### Run it locally
 
-**Throwaway database only.** Every run adds a query, its recommendations and a
-feedback row to `DEV_USER_ID`'s account. The config refuses a `DATABASE_URL`
+**Throwaway database only.** Every run replaces `DEV_USER_ID`'s Steam library
+with the fallback one, and adds a query, its recommendations and a feedback row. The config refuses a `DATABASE_URL`
 that isn't `localhost`, so it can't be pointed at the hosted project by
 mistake. Use a container you can delete, as below.
 
@@ -61,7 +68,7 @@ docker run -d --rm --name gamegpt-e2e -e POSTGRES_PASSWORD=postgres -e POSTGRES_
 export DATABASE_URL=postgresql://postgres:postgres@localhost:55432/gamegpt EMBEDDING_STUB=1
 python scripts/seed_demo.py && python scripts/embed_games.py
 cd web
-E2E_PYTHON=../.venv/bin/python npm run test:e2e:critical
+E2E_PYTHON=.venv/bin/python npm run test:e2e:critical
 ```
 
 Windows (PowerShell):
@@ -73,8 +80,11 @@ $env:DATABASE_URL = "postgresql://postgres:postgres@localhost:55432/gamegpt"
 $env:EMBEDDING_STUB = "1"
 python scripts/seed_demo.py; python scripts/embed_games.py
 cd web
-$env:E2E_PYTHON = "..\.venv\Scripts\python.exe"; npm run test:e2e:critical
+$env:E2E_PYTHON = ".venv\Scripts\python.exe"; npm run test:e2e:critical
 ```
+
+`E2E_PYTHON` is resolved from the repo root, where the API starts, and quoted,
+so a path with spaces works. A bare `python` is looked up on `PATH`.
 
 It starts its own API on port 8100 and Next on 3100, so dev servers on 8000 and
 3000 are left alone. The npm scripts use `cross-env`, so `npm run
