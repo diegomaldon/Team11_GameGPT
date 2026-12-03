@@ -20,6 +20,7 @@ surfaces, one cream accent, serif headings — no gradients.
 - [API client & types](#api-client--types)
 - [Mock store](#mock-store)
 - [Library sort, search & paging](#library-sort-search--paging)
+- [Accessibility (TM11-99)](#accessibility-tm11-99)
 - [Fixture mode](#fixture-mode-run-without-an-api)
 - [Commands](#commands)
 
@@ -362,7 +363,21 @@ Every pick on Discover takes feedback for REQ016, through
   the last one returned and appends it (`appendPage()` never shows a search twice); the
   button goes once the API returns no `next_cursor`. While older pages remain, the count
   reads "Your N most recent searches". A failed older page keeps the list and shows Try
-  again beside it. TM11-87 adds filters and re-running a query.
+  again beside it.
+- **Filters (TM11-87):** a filter bar (`components/history/HistoryFilters.tsx`) narrows the
+  list by text and a date range. Dates are whole days in the player's time zone
+  (`toHistoryQuery()` in `lib/history/filters.ts`: from the start of "From" to the start
+  of the day after "To"). Apply or Enter reloads from the first page; paging keeps the
+  filters. A backwards range is caught before any request. With no match, "No searches
+  match these filters" offers **Clear filters**; with no history at all, the bar is
+  hidden and TM11-84's empty state shows.
+- **Run again (TM11-87):** each search on the History page has **Run again**
+  (`components/history/RerunPanel.tsx`). It sends the same text to `POST /api/recommend`,
+  so it uses the current library and is saved as a new search, which is added to the
+  top when it matches the filters. Under the original it shows the new picks marked
+  **New**, **Same spot**, **Up/Down N (was #R)**, plus "No longer recommended", from
+  `compareRuns()` in `lib/history/compare.ts` (matched by catalogue id, else title). An
+  API notice (e.g. `all_owned`) shows too, and a failed run offers Try again.
 - **Navigation:** History is the third pill in the header. Below 390px the pill drops its
   icons and tightens padding and text so all four fit at 320px; `e2e/responsive.spec.ts`
   checks the page at every width.
@@ -465,6 +480,31 @@ TM11-51. Logic in `lib/library/view.ts`; the page wires it up.
 
 If the library moves server-side (real auth, no mock store), search and sort
 should move with it into `GET /api/library` query params, with real paging.
+
+---
+
+## Accessibility (TM11-99)
+
+The discovery flow (search, results, detail panel) is fully usable by keyboard and screen
+reader. The audit and its axe results are in `artifacts/sprint12/tm11-99-accessibility-audit.md`.
+
+- **Skip link:** "Skip to main content" is the first Tab stop on every signed-in page
+  (`AppShell`). It's hidden until focused and moves focus to `<main id="main-content">`,
+  which has `tabIndex={-1}` so it can take focus without becoming a Tab stop.
+- **Dialogs trap focus:** `Modal` (`components/ui.tsx`) keeps Tab inside an open dialog
+  through `trapTab()`. Tab from the last control wraps to the first, Shift+Tab from the
+  first wraps to the last. Esc closes it, and focus goes back to whatever opened it. Any
+  new dialog gets this by using `Modal`.
+- **Focus states:** don't remove outlines. The global `:focus-visible` rule in
+  `globals.css` draws the cream ring. Use `outline-none` only on elements that take focus
+  programmatically and are never Tab stops, like `<main>`.
+- **Carousel:** the Spotlight follows the ARIA carousel pattern. The `<section>` is the
+  carousel, and each slide is `role="group"` with `aria-roledescription="slide"` and an
+  "n of 3" label.
+- **Contrast:** text tokens need 4.5:1 on every ground, and the focus ring and input
+  borders need 3:1. `components/a11y.test.tsx` reads the tokens from `globals.css` and
+  checks every pair, so a token change that breaks contrast fails CI.
+- Tests: `components/a11y.test.tsx`.
 
 ---
 

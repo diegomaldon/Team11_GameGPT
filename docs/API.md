@@ -4,10 +4,28 @@ Base URL (local): `http://localhost:8000`. All endpoints are under `/api`.
 The machine-readable contract is [`openapi.json`](../openapi.json) at the repo
 root (also served at `/openapi.json`, with interactive docs at `/docs`).
 
-Request/response models are defined in `api/models/schemas.py`. There is **no
-auth** — every request acts as the single seeded dev user (`DEV_USER_ID`).
-The web client sends `Authorization: Bearer <Supabase token>` when signed in;
-the API only logs its unverified `sub` and never uses it to decide access.
+Request/response models are defined in `api/models/schemas.py`.
+
+**Auth (TM11-131).** Every route that reads or writes a user's data (library,
+sync jobs, CSV, Xbox, manual add, recommend, feedback, history,
+`GET /api/games/{game_id}` and its views) acts as the caller in
+`Authorization: Bearer <Supabase access token>`. The token must be signed by the
+project under its key's own algorithm (its JWKS, or the legacy
+`SUPABASE_JWT_SECRET`), unexpired (30 s clock leeway), for the `authenticated`
+audience and this project's issuer. The signing keys are cached: refreshed every
+10 minutes, at most once a minute for an unknown key id, and kept through a failed
+refresh. Otherwise:
+
+| Status | `error` | When |
+|--------|---------|------|
+| 401 | `unauthorized` | No token, or one that fails any check. `WWW-Authenticate: Bearer`. |
+| 503 | `auth_unavailable` | Supabase's signing keys couldn't be fetched. |
+
+Health, client errors, `POST /api/search` and `GET /api/games/search` are
+catalogue or diagnostics routes and stay open. Without `SUPABASE_URL` (local dev,
+CI), routes act as `DEV_USER_ID` and startup logs `auth.dev_mode`; on Render the
+API refuses to start. `SUPABASE_JWT_SECRET` without `SUPABASE_URL` refuses to start
+anywhere, since the issuer comes from the URL.
 
 `openapi.json` is generated, never hand-edited. After changing a route or a
 model, run `python scripts/export_openapi.py` and update this file in the same
@@ -236,14 +254,20 @@ curl -s -X POST http://localhost:8000/api/recommend \
 
 The user's past recommend queries, newest first, each with the results it
 returned (TM11-64, REQ037). Read-only. History is keyed by user, not by
-session, so it is still there after signing out and back in. Until the API
-verifies sign-ins, that user is the dev user, like every other route.
+session, so it is still there after signing out and back in.
 
 **Query parameters**
 | Param | Type | Notes |
 |-------|------|-------|
 | `limit` | integer | page size: how many past queries, 1–50, **default 20** (TM11-85) |
 | `cursor` | string | the previous page's `next_cursor`; omit for the first page |
+| `q` | string | only queries whose text contains this, ignoring case; up to 200 chars (TM11-87) |
+| `from` | datetime | only queries saved at or after this time (TM11-87) |
+| `to` | datetime | only queries saved before this time (TM11-87) |
+
+**Filters (TM11-87).** `q`, `from` and `to` combine. `%` and `_` in `q` are matched
+literally. A time sent without a zone is read as UTC. Send the same filters with every
+page's `cursor`; change them and start again without one.
 
 **Paging (TM11-85).** Pages are cursor-based, not offset-based. Each page holds the
 queries older than the last one the client already has, ordered by
@@ -286,7 +310,12 @@ opaque: pass it back exactly as given.
 
 - **422**: `limit` outside 1–50.
 - **422** `invalid_cursor`: a `cursor` this API didn't issue (edited, truncated or from elsewhere).
+- **422** `invalid_range`: `from` isn't before `to`.
 - **503** `db_unavailable`: the read failed; the cause is only logged.
+
+**Re-running a past query (TM11-87)** has no endpoint of its own: send its text to
+`POST /api/recommend`. That uses the current library and saves the run as a new
+history entry, like any other search.
 
 **Example**
 ```bash
@@ -443,7 +472,7 @@ feedback: nothing was stored, and the body is the first feedback with
 
 ## `GET /api/library`
 
-The dev user's owned games (dedup source for recommendations).
+The caller's owned games (dedup source for recommendations).
 
 Returns the whole library, most played first, with no paging or filter
 parameters. The web library view sorts and searches it client-side (TM11-51,
@@ -475,7 +504,7 @@ two platforms is two items.
 
 ## `DELETE /api/library/platforms/{platform}`
 
-Remove every game the dev user owns on one platform: imported, CSV and added by
+Remove every game the caller owns on one platform: imported, CSV and added by
 hand (TM11-61, REQ003). Settings calls it when a platform is disconnected,
 **before** deleting the `platform_accounts` row, so a failure here leaves the
 account linked and the user can retry.

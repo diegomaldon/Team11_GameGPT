@@ -209,6 +209,16 @@ describe("failures say what happened and save nothing", () => {
     error.mockRestore();
   });
 
+  it("reports the API refusing the session as session, not a 502 (TM11-131)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const outcome = await importXboxLibrary({
+      db: fakeDb(), session: SESSION, accessToken: "jwt-1", apiUrl: API,
+      fetchImpl: routes(() => json(200, HISTORY), () => json(401, { detail: "nope" })),
+    });
+    expect(outcome).toEqual({ status: "error", reason: "session", httpStatus: 401 });
+    error.mockRestore();
+  });
+
   it("reports a platform_accounts read error as import", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(

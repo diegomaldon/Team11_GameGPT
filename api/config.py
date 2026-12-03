@@ -44,6 +44,15 @@ class Settings(BaseModel):
     # CORS origins allowed to call the API in local dev.
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # TM11-131: verifying sign-ins. SUPABASE_URL locates the project's public
+    # signing keys and the issuer; SUPABASE_JWT_SECRET is only for the legacy
+    # HS256 secret and needs the URL. No URL means local dev (dev_user_id).
+    supabase_url: str | None = None
+    supabase_jwt_secret: str | None = None
+
+    # Render sets RENDER on every service, so it marks production.
+    is_production: bool = False
+
     @property
     def has_db(self) -> bool:
         return bool(self.database_url)
@@ -80,4 +89,7 @@ def get_settings() -> Settings:
         ),
         steam_api_key=_env("STEAM_API_KEY"),
         rawg_api_key=_env("RAWG_API_KEY"),
+        supabase_url=_env("SUPABASE_URL"),
+        supabase_jwt_secret=_env("SUPABASE_JWT_SECRET"),
+        is_production=bool(_env("RENDER")),
     )

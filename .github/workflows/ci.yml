@@ -170,7 +170,22 @@ jobs:
             tenacity==9.0.0 \
             pytest==8.3.4 \
             pytest-asyncio==0.25.2 \
-            pytest-cov==6.0.0
+            pytest-cov==6.0.0 \
+            "PyJWT[crypto]==2.10.1" \
+            cryptography==44.0.2
+
+      # TM11-131. Valid, expired, wrong-signature and missing tokens, every user
+      # route refusing a request it can't verify, and production refusing to
+      # start without keys. Keys are generated in the test; no network.
+      - name: Pytest — verified sign-ins
+        working-directory: .
+        run: python -m pytest api/tests/test_auth.py -v
+
+      # TM11-94. The demo's morning-of check decides GO or fallback, so its
+      # verdicts get a gate.
+      - name: Pytest — demo preflight
+        working-directory: .
+        run: python -m pytest api/tests/test_demo_preflight.py -v
 
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
@@ -345,7 +360,7 @@ jobs:
       # across pages (keyset on created_at, query_id), 120 entries walked. DB faked.
       - name: Pytest — history pagination
         working-directory: .
-        run: python -m pytest api/tests/test_history_paging.py -v
+        run: python -m pytest api/tests/test_history_paging.py api/tests/test_history_filters.py -v
 
       # TM11-88. The demo seed's data and flags; the database is faked.
       - name: Pytest — demo seed script
@@ -431,7 +446,9 @@ jobs:
             tenacity==9.0.0 \
             pytest==8.3.4 \
             pytest-asyncio==0.25.2 \
-            pytest-cov==6.0.0
+            pytest-cov==6.0.0 \
+            "PyJWT[crypto]==2.10.1" \
+            cryptography==44.0.2
 
       - name: Seed schema, catalogue and demo account
         run: python scripts/seed_demo.py
@@ -534,6 +551,95 @@ jobs:
         run: cat diff-api.md diff-web.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
   # -------------------------------------------------------------------------
+  # TM11-89. End-to-end tests in a real browser (Chromium).
+  #
+  #   critical path  register → link Steam → sync → query → detail → feedback, against
+  #                  the real API on the seeded database (web/e2e/critical). Only Supabase
+  #                  and Steam's login page are stubbed, inside the spec.
+  #   mocked suite   web/e2e/*.spec.ts: layout and flows with the API answered by the spec.
+  #   quarantine     tests tagged @quarantine. Allowed to fail so a known problem can't
+  #                  block a merge, but it runs on every PR so it isn't forgotten either.
+  #
+  # The API is installed without sentence-transformers: EMBEDDING_STUB and no LLM key
+  # keep it offline and deterministic. Longer budget than the other jobs: installing
+  # Chromium and compiling Next routes on first hit take most of it.
+  # -------------------------------------------------------------------------
+  e2e:
+    name: E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gamegpt
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gamegpt
+      EMBEDDING_STUB: '1'
+      E2E_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install the API (no torch)
+        working-directory: .
+        run: grep -v '^sentence-transformers' api/requirements.txt | pip install -r /dev/stdin
+
+      - name: Seed schema, catalogue and demo account
+        working-directory: .
+        run: python scripts/seed_demo.py && python scripts/embed_games.py
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --fund=false
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright — critical demo path (real API, seeded DB)
+        run: npm run test:e2e:critical
+
+      # Runs even when the critical path failed, so both results are reported.
+      - name: Playwright — mocked suite
+        if: success() || failure()
+        run: npx playwright test --project=chrome
+
+      - name: Playwright — quarantine (allowed to fail)
+        if: success() || failure()
+        continue-on-error: true
+        run: npm run test:e2e:quarantine -- --project=chrome
+
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/playwright-report-critical/
+            web/playwright-report-quarantine/
+            web/test-results-critical/results.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
   # Aggregate gate. Optional but worth having: point the ruleset at this one check
   # instead of three, and adding a fourth job later needs no ruleset edit. `needs`
   # succeeds when skipped, so the explicit result check is required, not decorative.
@@ -542,7 +648,7 @@ jobs:
     name: CI
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [lint, typecheck, test, api-tests, db-seeded, coverage]
+    needs: [lint, typecheck, test, api-tests, db-seeded, coverage, e2e]
     if: always()
     steps:
       - name: Verify every check passed
@@ -556,11 +662,14 @@ jobs:
           echo "api-tests=${{ needs['api-tests'].result }}"
           echo "db-seeded=${{ needs['db-seeded'].result }}"
           echo "coverage=${{ needs.coverage.result }}"
+          echo "e2e=${{ needs.e2e.result }}"
           if [ "${{ needs.lint.result }}" != "success" ] \
           || [ "${{ needs.typecheck.result }}" != "success" ] \
           || [ "${{ needs.test.result }}" != "success" ] \
           || [ "${{ needs['api-tests'].result }}" != "success" ] \
-          || [ "${{ needs['db-seeded'].result }}" != "success" ]           || [ "${{ needs.coverage.result }}" != "success" ]; then
+          || [ "${{ needs['db-seeded'].result }}" != "success" ] \
+          || [ "${{ needs.coverage.result }}" != "success" ] \
+          || [ "${{ needs.e2e.result }}" != "success" ]; then
             echo "::error::One or more required checks failed."
             exit 1
           fi

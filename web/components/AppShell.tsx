@@ -12,6 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useMock } from "@/lib/mock/store";
 import { useAuth } from "@/lib/auth/session";
+import { displayNameFor } from "@/lib/auth/displayName";
 import { Avatar, cx } from "./ui";
 import { ChevronDown, Compass, Gear, History, Library, LogOut, Sliders } from "./icons";
 
@@ -26,14 +27,6 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
 
-// user_metadata is provider-supplied JSON, so every field is unknown until checked.
-// Blank strings count as absent — an empty full_name should fall through, not render.
-function pickName(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { state } = useMock();
   const { user, signOut } = useAuth();
@@ -43,16 +36,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // No auth gate here any more: <RequireAuth> in app/(app)/layout.tsx owns that, and this
   // component never renders until it says the session is real.
 
-  // Same coalesce order as handle_new_user() in migration 20260922120000: our own
-  // registration form sends display_name, Google sends full_name and name. Checking only
-  // display_name meant a Google user fell through to the mock profile and the header
-  // showed a fake name next to their real email.
-  const meta = user?.user_metadata as Record<string, unknown> | undefined;
-  const displayName =
-    pickName(meta?.display_name) ??
-    pickName(meta?.full_name) ??
-    pickName(meta?.name) ??
-    state.profile.name;
+  // The user's own name, else their email's local part; the mock profile only names
+  // fixture runs with no user (lib/auth/displayName.ts, TM11-96).
+  const displayName = displayNameFor(user, state.profile.name);
   const email = user?.email ?? state.profile.email;
 
   async function handleSignOut() {
@@ -62,6 +48,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh">
+      {/* TM11-99 (WCAG 2.4.1): the first Tab stop on every page, so keyboard and screen
+          reader users can jump past the header and nav straight to the page. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-[var(--accent)] focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-[var(--on-accent)]"
+      >
+        Skip to main content
+      </a>
       <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-8 sm:py-5 lg:px-12">
         <Link
           href="/"
@@ -100,7 +94,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1440px] px-4 pb-16 pt-4 sm:px-8 lg:px-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-[1440px] px-4 pb-16 pt-4 outline-none sm:px-8 lg:px-12"
+      >
         {children}
       </main>
     </div>

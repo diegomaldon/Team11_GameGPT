@@ -8,15 +8,28 @@ services:
     runtime: python
     plan: free # NOTE: upgrade to "starter" before the first live demo.
     rootDir: .
-    buildCommand: pip install -r api/requirements.txt
+    # CPU-only torch first. A plain install pulls the CUDA build (several GB of GPU
+    # libraries) that a CPU instance can't use and the free plan has no room for.
+    # sentence-transformers then finds torch already installed and keeps it.
+    buildCommand: >-
+      pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu &&
+      pip install -r api/requirements.txt
     startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
+      # Same Python as CI, so Render doesn't pick a newer default we never test on.
+      - key: PYTHON_VERSION
+        value: 3.12.8
       # Render auto-provides RENDER_GIT_COMMIT; config.py reads it, so no
       # GIT_COMMIT entry is needed here. Everything else is set per-environment
       # in the dashboard (sync: false = not committed to the blueprint).
       - key: DEV_USER_ID
+        sync: false
+      # TM11-131: the API verifies sign-ins and won't start without one of these.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
         sync: false
       - key: DATABASE_URL
         sync: false

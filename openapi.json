@@ -169,7 +169,7 @@
           "history"
         ],
         "summary": "History",
-        "description": "The dev user's last `limit` queries with their ranked results.",
+        "description": "The caller's last `limit` queries with their ranked results.",
         "operationId": "history_api_history_get",
         "parameters": [
           {
@@ -189,6 +189,64 @@
               "title": "Cursor"
             },
             "description": "The `next_cursor` from the previous page. Omit for the first page."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^[^\\x00]*$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries whose text contains this, ignoring case (TM11-87).",
+              "title": "Q"
+            },
+            "description": "Only queries whose text contains this, ignoring case (TM11-87)."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries saved at or after this time (TM11-87).",
+              "title": "From"
+            },
+            "description": "Only queries saved at or after this time (TM11-87)."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only queries saved before this time (TM11-87).",
+              "title": "To"
+            },
+            "description": "Only queries saved before this time (TM11-87)."
           },
           {
             "name": "limit",
@@ -290,7 +348,7 @@
           "library"
         ],
         "summary": "Remove Platform Games",
-        "description": "TM11-61: drop one platform's games when its account is disconnected.\n\nSettings calls this before deleting the platform_accounts row, so a failure\nhere leaves the account linked and the user can try again. A running Steam\nimport would write the games straight back, so that is refused with 409.\n\nLike every route today it acts on the dev user, not the signed-in one. This\nis the first route that deletes library data, so it must move to the\nverified user before real users get this flow (TM11-131).",
+        "description": "TM11-61: drop one platform's games when its account is disconnected.\n\nSettings calls this before deleting the platform_accounts row, so a failure\nhere leaves the account linked and the user can try again. A running Steam\nimport would write the games straight back, so that is refused with 409.",
         "operationId": "remove_platform_games_api_library_platforms__platform__delete",
         "parameters": [
           {
@@ -740,7 +798,7 @@
           "games"
         ],
         "summary": "Record Game View",
-        "description": "Log that the user opened a game's detail panel. Never fails the panel.\n\n`viewer_id` is the user the detail was read for. The log filter also stamps\nthe request's authenticated `user_id` on the line.",
+        "description": "Log that the user opened a game's detail panel. Never fails the panel.\n\n`viewer_id` is the verified user who opened it. The log filter also stamps\nthe same id as `user_id`.",
         "operationId": "record_game_view_api_games__game_id__views_post",
         "parameters": [
           {

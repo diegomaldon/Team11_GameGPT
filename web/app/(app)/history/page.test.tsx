@@ -4,9 +4,9 @@
 // plus the rainy-day path. The API is mocked with the same canned data fixture mode serves.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ApiError, getGame, getHistory } from "@/lib/api/client";
+import { ApiError, getGame, getHistory, recommend } from "@/lib/api/client";
 import { fixtureGetGame, fixtureGetHistory } from "@/lib/api/fixtures";
 import type { HistoryResponse } from "@/lib/api/types";
 import { clearGameCache } from "@/lib/discover/gameDetailCache";
@@ -16,6 +16,7 @@ vi.mock("@/lib/api/client", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/api/client")>()),
   getHistory: vi.fn(),
   getGame: vi.fn(),
+  recommend: vi.fn(),
   recordGameView: vi.fn(),
 }));
 // Cover art isn't under test and pulls in next/image.
@@ -54,6 +55,9 @@ const entries = () => screen.getAllByTestId("history-entry");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Drop one-off responses a failed test left queued, so they can't leak into the next.
+  vi.mocked(getHistory).mockReset();
+  vi.mocked(recommend).mockReset();
   clearGameCache();
   vi.mocked(getHistory).mockImplementation(async (limit) => fixtureGetHistory(limit));
   vi.mocked(getGame).mockImplementation(async (id) => fixtureGetGame(id));
@@ -64,7 +68,7 @@ describe("AC-01: history listed most recent first with query text, titles and ti
   it("asks for the first page of 20 (TM11-85)", async () => {
     render(<HistoryPage />);
     await screen.findAllByTestId("history-entry");
-    expect(getHistory).toHaveBeenCalledWith(20);
+    expect(getHistory).toHaveBeenCalledWith(20, null, {});
   });
 
   it("puts the newest search first", async () => {
@@ -217,7 +221,7 @@ describe("TM11-85: loading older pages", () => {
     await user.click(screen.getByRole("button", { name: "Load older searches" }));
 
     expect(await screen.findByText("Your 40 most recent searches")).toBeTruthy();
-    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1");
+    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1", {});
     const queries = entries().map((e) => e.querySelector("q")?.textContent);
     expect(queries).toEqual(Array.from({ length: 40 }, (_, i) => `search ${i}`));
   });
@@ -271,6 +275,310 @@ describe("TM11-85: loading older pages", () => {
     await user.click(within(alert).getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("22 searches")).toBeTruthy();
-    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1");
+    expect(getHistory).toHaveBeenLastCalledWith(20, "cursor-1", {});
+  });
+});
+
+describe("TM11-87 AC-01: filter by date range and query text", () => {
+  it("sends the text and dates as q, from and to, and pages with the same filters", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 20, null))
+      .mockResolvedValueOnce(page(0, 20, "cursor-f"))
+      .mockResolvedValueOnce(page(20, 3, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("20 searches");
+
+    const bar = screen.getByRole("search", { name: "Filter your history" });
+    await user.type(within(bar).getByLabelText("Search text"), "  cozy ");
+    fireEvent.change(within(bar).getByLabelText("From"), { target: { value: "2026-11-01" } });
+    fireEvent.change(within(bar).getByLabelText("To"), { target: { value: "2026-11-30" } });
+    await user.click(within(bar).getByRole("button", { name: "Apply" }));
+
+    await screen.findByText("Your 20 most recent searches");
+    const [, , filters] = vi.mocked(getHistory).mock.calls[1];
+    expect(filters?.q).toBe("cozy");
+    expect(new Date(filters!.from!).getDate()).toBe(1); // start of Nov 1, local time
+    expect(new Date(filters!.to!).getDate()).toBe(1); // start of Dec 1: Nov 30 is included
+
+    await user.click(screen.getByRole("button", { name: "Load older searches" }));
+    await screen.findByText("23 searches");
+    expect(vi.mocked(getHistory).mock.calls[2]).toEqual([20, "cursor-f", filters]);
+  });
+
+  it("says when nothing matches and Clear filters brings everything back", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 5, null))
+      .mockResolvedValueOnce({ items: [], next_cursor: null })
+      .mockResolvedValueOnce(page(0, 5, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("5 searches");
+
+    await user.type(screen.getByLabelText("Search text"), "nothing like this{Enter}");
+
+    expect(await screen.findByText("No searches match these filters")).toBeTruthy();
+    expect(screen.queryByText("No searches yet")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText("5 searches")).toBeTruthy();
+    expect(vi.mocked(getHistory).mock.calls[2][2]).toEqual({});
+  });
+
+  it("won't apply a range that ends before it starts", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(page(0, 5, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("5 searches");
+
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-01" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-11-01" } });
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(screen.getByRole("alert").textContent).toContain("start date has to be on or before");
+    expect(getHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the filter bar when there's no history at all", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce({ items: [], next_cursor: null });
+    render(<HistoryPage />);
+    await screen.findByText("No searches yet");
+    expect(screen.queryByRole("search", { name: "Filter your history" })).toBeNull();
+  });
+});
+
+describe("TM11-87 AC-02/AC-03: re-run a past search and see what changed", () => {
+  const ORIGINAL: HistoryResponse = {
+    items: [
+      {
+        query_id: "q-cozy",
+        query: "a cozy farming game",
+        created_at: "2026-11-20T10:00:00Z",
+        recommendations: [
+          { rank: 1, game_id: "g-stardew", title: "Stardew Valley", reason: "r" },
+          { rank: 2, game_id: "g-dorf", title: "Dorfromantik", reason: "r" },
+          { rank: 3, game_id: "g-spire", title: "Slay the Spire", reason: "r" },
+        ],
+      },
+    ],
+    next_cursor: null,
+  };
+
+  it("re-runs the query through recommend and marks each pick against the original", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(ORIGINAL);
+    vi.mocked(recommend).mockResolvedValueOnce({
+      query_id: "q-rerun",
+      query: "a cozy farming game",
+      recommendations: [
+        { rank: 1, game_id: "g-dorf", title: "Dorfromantik", reason: "Calm tiles." },
+        { rank: 2, game_id: "g-stardew", title: "Stardew Valley", reason: "Farming." },
+        { rank: 3, game_id: "g-unpacking", title: "Unpacking", reason: "Cozy." },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("1 search");
+
+    await user.click(screen.getByRole("button", { name: 'Run "a cozy farming game" again' }));
+
+    expect(recommend).toHaveBeenCalledWith("a cozy farming game");
+    const changes = await screen.findByTestId("rerun-comparison");
+    const newResults = within(changes).getByRole("list", { name: "New results" });
+    const rows = within(newResults).getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent)).toEqual([
+      "1.DorfromantikUp 1 (was #2)",
+      "2.Stardew ValleyDown 1 (was #1)",
+      "3.UnpackingNew",
+    ]);
+    expect(changes.textContent).toContain("No longer recommended: Slay the Spire");
+    expect(changes.textContent).toContain("Saved to your history as a new search");
+  });
+
+  it("lists the re-run at the top as a new search", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(ORIGINAL);
+    vi.mocked(recommend).mockResolvedValueOnce({
+      query_id: "q-rerun",
+      query: "a cozy farming game",
+      recommendations: [{ rank: 1, game_id: "g-stardew", title: "Stardew Valley", reason: "r" }],
+    });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("1 search");
+
+    await user.click(screen.getByRole("button", { name: 'Run "a cozy farming game" again' }));
+
+    expect(await screen.findByText("2 searches")).toBeTruthy();
+    expect(entries()).toHaveLength(2);
+    expect(within(entries()[1]).getByTestId("rerun-comparison")).toBeTruthy(); // under the original
+  });
+
+  it("says when nothing changed", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(ORIGINAL);
+    vi.mocked(recommend).mockResolvedValueOnce({
+      query_id: "q-rerun",
+      query: "a cozy farming game",
+      recommendations: (ORIGINAL.items[0].recommendations ?? []).map((r) => ({
+        ...r,
+        reason: "r",
+      })),
+    });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("1 search");
+
+    await user.click(screen.getByRole("button", { name: 'Run "a cozy farming game" again' }));
+
+    expect((await screen.findByTestId("rerun-comparison")).textContent).toContain(
+      "Same picks in the same order as before",
+    );
+  });
+
+  it("shows the API's notice, e.g. when every match is now owned", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(ORIGINAL);
+    vi.mocked(recommend).mockResolvedValueOnce({
+      query_id: "q-rerun",
+      query: "a cozy farming game",
+      recommendations: [],
+      notice: { code: "all_owned", message: "You already own every game that matches." },
+    });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("1 search");
+
+    await user.click(screen.getByRole("button", { name: 'Run "a cozy farming game" again' }));
+
+    const changes = await screen.findByTestId("rerun-comparison");
+    expect(changes.textContent).toContain("You already own every game that matches.");
+    expect(changes.textContent).toContain(
+      "No longer recommended: Stardew Valley, Dorfromantik, Slay the Spire",
+    );
+  });
+
+  it("a failed re-run says so and Try again runs it again", async () => {
+    vi.mocked(getHistory).mockResolvedValueOnce(ORIGINAL);
+    vi.mocked(recommend)
+      .mockRejectedValueOnce(new ApiError("POST /api/recommend failed", 502))
+      .mockResolvedValueOnce({
+        query_id: "q-rerun",
+        query: "a cozy farming game",
+        recommendations: [],
+      });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("1 search");
+
+    await user.click(screen.getByRole("button", { name: 'Run "a cozy farming game" again' }));
+    const alert = await screen.findByRole("alert");
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByTestId("rerun-comparison")).toBeTruthy();
+    expect(recommend).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Diego's review on #94: a re-run or an older page lands seconds after it starts. By
+// then the filters or the list may have changed, and the result must go onto the list
+// as it is now, not the one that was on screen when it started.
+describe("TM11-87: results that land late go onto the current list", () => {
+  const search = (id: string, query: string, minute: number) => ({
+    query_id: id,
+    query,
+    created_at: new Date(Date.UTC(2026, 10, 20, 12, minute)).toISOString(),
+    recommendations: [],
+  });
+  const ALPHA_BETA: HistoryResponse = {
+    items: [search("q-alpha", "alpha", 2), search("q-beta", "beta", 1)],
+    next_cursor: null,
+  };
+  const shown = () => entries().map((e) => (e.textContent?.includes("alpha") ? "alpha" : "beta"));
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+
+  async function applyText(user: ReturnType<typeof userEvent.setup>, text: string) {
+    await user.type(screen.getByLabelText("Search text"), `${text}{Enter}`);
+  }
+
+  it("a re-run that lands after the filters changed doesn't bring back the old list", async () => {
+    const rerun = deferred<Awaited<ReturnType<typeof recommend>>>();
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(ALPHA_BETA)
+      .mockResolvedValueOnce({ items: [search("q-beta", "beta", 1)], next_cursor: null });
+    vi.mocked(recommend).mockReturnValueOnce(rerun.promise);
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("2 searches");
+
+    await user.click(screen.getByRole("button", { name: 'Run "alpha" again' }));
+    await applyText(user, "beta");
+    await screen.findByText("1 search");
+
+    rerun.resolve({ query_id: "q-alpha-2", query: "alpha", recommendations: [] });
+    // Let the re-run's result settle before checking nothing changed.
+    await waitFor(() => expect(recommend).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shown()).toEqual(["beta"]);
+    expect(screen.getByText("1 search")).toBeTruthy();
+  });
+
+  it("two re-runs that overlap both make it onto the list", async () => {
+    const first = deferred<Awaited<ReturnType<typeof recommend>>>();
+    const second = deferred<Awaited<ReturnType<typeof recommend>>>();
+    vi.mocked(getHistory).mockResolvedValueOnce(ALPHA_BETA);
+    vi.mocked(recommend).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("2 searches");
+
+    await user.click(screen.getByRole("button", { name: 'Run "alpha" again' }));
+    await user.click(screen.getByRole("button", { name: 'Run "beta" again' }));
+    first.resolve({ query_id: "q-alpha-2", query: "alpha", recommendations: [] });
+    second.resolve({ query_id: "q-beta-2", query: "beta", recommendations: [] });
+
+    expect(await screen.findByText("4 searches")).toBeTruthy();
+    expect(entries()).toHaveLength(4);
+  });
+
+  it("an older page that lands after the filters changed is dropped", async () => {
+    const older = deferred<HistoryResponse>();
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce({ items: [search("q-alpha", "alpha", 2)], next_cursor: "cursor-1" })
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce({ items: [search("q-beta", "beta", 1)], next_cursor: null });
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText(/Your 1 most recent/);
+
+    await user.click(screen.getByRole("button", { name: "Load older searches" }));
+    await applyText(user, "beta");
+    await screen.findByText("1 search");
+
+    older.resolve({ items: [search("q-zeta", "zeta", 0)], next_cursor: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(entries()).toHaveLength(1);
+    expect(shown()).toEqual(["beta"]);
+    expect(screen.queryByText(/Loading older searches/)).toBeNull();
+  });
+});
+
+describe("TM11-87: Clear keeps keyboard focus in the filter bar", () => {
+  it("moves focus to the search field once Clear has gone", async () => {
+    vi.mocked(getHistory)
+      .mockResolvedValueOnce(page(0, 5, null))
+      .mockResolvedValueOnce(page(0, 2, null))
+      .mockResolvedValueOnce(page(0, 5, null));
+    const user = userEvent.setup();
+    render(<HistoryPage />);
+    await screen.findByText("5 searches");
+
+    await user.type(screen.getByLabelText("Search text"), "search{Enter}");
+    await screen.findByText("2 searches");
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+
+    await screen.findByText("5 searches");
+    expect(screen.queryByRole("button", { name: "Clear" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Search text"));
   });
 });

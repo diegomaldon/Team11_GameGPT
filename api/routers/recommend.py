@@ -31,9 +31,9 @@ import time
 from typing import Awaitable, TypeVar
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 
-from api.config import get_settings
+from api.auth import current_user_id
 from api.models import RecommendRequest, RecommendResponse
 from api.observability.stage_timings import SERVER_TIMING_HEADER, StageTimings
 from api.services import (
@@ -92,22 +92,23 @@ async def _timed(read: Awaitable[T]) -> tuple[T, float]:
     return result, (time.perf_counter() - started) * 1000
 
 
-async def _feedback_profile(user_id: UUID) -> FeedbackProfile:
-    """The user's feedback profile, or an empty one if it can't be read."""
+async def _feedback_profile(user_id: UUID) -> FeedbackProfile | None:
+    """The user's feedback profile, or None if it can't be read."""
     try:
         return await load_profile(user_id)
     except Exception:
         # Feedback only fine-tunes retrieval: answer without it.
         log.warning("recommend.feedback_unavailable", exc_info=True)
-        return EMPTY_PROFILE
+        return None
 
 
 @router.post("/recommend", response_model=RecommendResponse)
 async def recommend(
-    req: RecommendRequest, background_tasks: BackgroundTasks, response: Response
+    req: RecommendRequest,
+    background_tasks: BackgroundTasks,
+    response: Response,
+    user_id: UUID = Depends(current_user_id),
 ) -> RecommendResponse:
-    settings = get_settings()
-    user_id = UUID(settings.dev_user_id)
 
     dedup = DeduplicationService()
     pipeline = RAGPipeline(
@@ -120,19 +121,23 @@ async def recommend(
     timings = StageTimings()
     # Independent reads, so they run together. Each is timed on its own: lookup_ms
     # stays the library fingerprint read that log_lookup documents (TM11-73).
-    (fingerprint, lookup_ms), (profile, feedback_ms) = await asyncio.gather(
+    (fingerprint, lookup_ms), (read_profile, feedback_ms) = await asyncio.gather(
         _timed(_library_fingerprint(dedup, user_id)),
         _timed(_feedback_profile(user_id)),
     )
+    profile = read_profile if read_profile is not None else EMPTY_PROFILE
     log.info("recommend.feedback_profile", extra={
         "feedback_ms": round(feedback_ms, 1),
         "reactions": profile.reactions,
         "genres": len(profile.genres), "tags": len(profile.tags),
         "excluded": len(profile.excluded_ids),
     })
+    # No cache without both reads. A failed feedback read keys as "fb:none", the same
+    # key as a user with no feedback, which would serve an answer from before their
+    # Not interested and bring that game back (TM11-96 bug bash, B3).
     key = (
         cache_key(user_id, req.query, f"{fingerprint}|fb:{profile.fingerprint}")
-        if fingerprint is not None else None
+        if fingerprint is not None and read_profile is not None else None
     )
     cached = RESPONSE_CACHE.get(key) if key is not None else None
     try:

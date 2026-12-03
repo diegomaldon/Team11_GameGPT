@@ -45,7 +45,7 @@ class FakeHistory:
     def ordered(self) -> list[HistoryEntry]:
         return sorted(self.entries, key=lambda e: (e.created_at, e.query_id), reverse=True)
 
-    async def __call__(self, user_id, *, limit, before=None):
+    async def __call__(self, user_id, *, limit, before=None, **filters):
         self.calls.append((limit, before))
         rows = self.ordered()
         if before is not None:

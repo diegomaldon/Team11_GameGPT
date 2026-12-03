@@ -81,12 +81,19 @@ _SAVE_RESULTS_SQL = {
 # later page asks for those strictly before the last one it has, so a search
 # saved mid-paging can't shift or repeat an entry. With no cursor, both cursor
 # params are null and every query qualifies.
+#
+# TM11-87: optional filters on the query text (case-insensitive substring) and a
+# created_at range [since, until). Each is a no-op when its params are null, and
+# they sit inside the same subquery as the cursor, so filtered results page too.
 _LIST_HISTORY_SQL = {
     "hosted": "select q.query_id, q.query_text, q.created_at, "
               "r.rank, r.game_id, g.title, r.explanation, g.steam_appid, r.generated_at "
               "from (select query_id, query_text, created_at from public.queries "
               "where user_id = %s "
               "and (%s::timestamptz is null or (created_at, query_id) < (%s::timestamptz, %s::uuid)) "
+              "and (%s::text is null or query_text ilike %s escape '!') "
+              "and (%s::timestamptz is null or created_at >= %s::timestamptz) "
+              "and (%s::timestamptz is null or created_at < %s::timestamptz) "
               "order by created_at desc, query_id desc limit %s) q "
               "left join public.recommendations r on r.query_id = q.query_id "
               "left join public.games g on g.game_id = r.game_id "
@@ -99,6 +106,9 @@ _LIST_HISTORY_SQL = {
               "from (select id, text, created_at from queries "
               "where user_id = %s "
               "and (%s::timestamptz is null or (created_at, id) < (%s::timestamptz, %s::uuid)) "
+              "and (%s::text is null or text ilike %s escape '!') "
+              "and (%s::timestamptz is null or created_at >= %s::timestamptz) "
+              "and (%s::timestamptz is null or created_at < %s::timestamptz) "
               "order by created_at desc, id desc limit %s) q "
               "left join recommendations r on r.query_id = q.id "
               "left join games g on g.id = r.game_id "
@@ -141,19 +151,25 @@ async def save_query_history(
 @retry(**_RETRY)
 async def list_query_history(
     user_id: UUID, *, limit: int, before: tuple[datetime, UUID] | None = None,
+    query_text: str | None = None, since: datetime | None = None, until: datetime | None = None,
 ) -> list[HistoryEntry]:
     """The user's `limit` newest queries, each with its results best first.
 
     `before` is a (created_at, query_id) position (TM11-85): only queries older
     than it come back, in the same order, so pages never overlap or skip.
+    `query_text`, `since` and `until` narrow them (TM11-87): queries whose text
+    contains `query_text` (any case), saved at or after `since` and before `until`.
     """
     shape = await catalogue_shape()
     before_at, before_id = (before[0], str(before[1])) if before else (None, None)
+    # Contains, any case, with % and _ taken literally (game search's escaping).
+    pattern = f"%{_like_pattern(query_text)}%" if query_text else None
     async with connection() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 _LIST_HISTORY_SQL[shape],
-                (str(user_id), before_at, before_at, before_id, limit),
+                (str(user_id), before_at, before_at, before_id,
+                 pattern, pattern, since, since, until, until, limit),
             )
             rows = await cur.fetchall()
 
@@ -510,21 +526,13 @@ async def import_owned_games(
 # ─────────────────────────── title matching ───────────────────────────
 
 
-@retry(**_RETRY)
-async def list_catalogue_games() -> list[dict[str, Any]]:
-    """Every games row's match keys: game_id, title, steam_appid."""
-    async with connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute("select game_id, title, steam_appid from public.games")
-            rows = await cur.fetchall()
-    return [{"game_id": r[0], "title": r[1], "steam_appid": r[2]} for r in rows]
+async def _catalogue_match_keys() -> list[dict[str, Any]]:
+    """Every games row's id, title and steam_appid, on either shape.
 
-
-async def list_catalogue_titles() -> list[dict[str, Any]]:
-    """Every catalogue game's id and title, on either shape (TM11-62).
-
-    QueryParser matches reference titles against these. Not retried: a
-    recommend shouldn't wait on retries for a lookup it can do without.
+    The key is `game_id` on the hosted schema and `id` on the legacy local and CI
+    schema (supabase/migrations/0001_init.sql). Selecting `game_id` on the legacy
+    shape failed with `column "game_id" does not exist`, so Steam sync, CSV and
+    Xbox import all broke locally (TM11-96 B7, found in the #86 review).
     """
     id_column = "game_id" if await catalogue_shape() == "hosted" else "id"
     async with connection() as conn:
@@ -533,6 +541,21 @@ async def list_catalogue_titles() -> list[dict[str, Any]]:
             await cur.execute(f"select {id_column}, title, steam_appid from public.games")
             rows = await cur.fetchall()
     return [{"game_id": r[0], "title": r[1], "steam_appid": r[2]} for r in rows]
+
+
+@retry(**_RETRY)
+async def list_catalogue_games() -> list[dict[str, Any]]:
+    """Every games row's match keys for an import: game_id, title, steam_appid."""
+    return await _catalogue_match_keys()
+
+
+async def list_catalogue_titles() -> list[dict[str, Any]]:
+    """Every catalogue game's id and title, on either shape (TM11-62).
+
+    QueryParser matches reference titles against these. Not retried: a
+    recommend shouldn't wait on retries for a lookup it can do without.
+    """
+    return await _catalogue_match_keys()
 
 
 @retry(**_RETRY)

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMock } from "@/lib/mock/store";
 import { useAuth } from "@/lib/auth/session";
+import { displayNameFor } from "@/lib/auth/displayName";
+import { supabase } from "@/lib/supabase";
 import {
   confirmationMatches,
   deleteMyAccount,
@@ -67,31 +69,43 @@ function SectionCard({
   );
 }
 
+// The signed-in user's own name and email, as in the header (TM11-96 bug bash, B14).
+// Saving writes display_name to the Supabase user, and the session hook picks up the
+// USER_UPDATED event, so the header and this card change together.
 function ProfileCard() {
-  const { state, updateProfile } = useMock();
-  const [name, setName] = useState(state.profile.name);
+  const { state } = useMock();
+  const { user } = useAuth();
+  const current = displayNameFor(user, state.profile.name);
+  const email = user?.email ?? state.profile.email;
+  const [name, setName] = useState(current);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const dirty = name.trim() !== state.profile.name;
+  const [error, setError] = useState<string | null>(null);
+  const dirty = name.trim() !== current;
 
-  function save() {
+  async function save() {
     if (!dirty || !name.trim()) return;
     setSaving(true);
-    window.setTimeout(() => {
-      updateProfile({ name: name.trim() });
-      setSaving(false);
-      setSaved(true);
-      window.setTimeout(() => setSaved(false), 2000);
-    }, 500);
+    setError(null);
+    const { error: failed } = await supabase.auth.updateUser({
+      data: { display_name: name.trim() },
+    });
+    setSaving(false);
+    if (failed) {
+      setError("Couldn't save your name. Try again.");
+      return;
+    }
+    setSaved(true);
+    window.setTimeout(() => setSaved(false), 2000);
   }
 
   return (
     <SectionCard title="Profile">
       <div className="flex items-center gap-4">
-        <Avatar name={state.profile.name} size={56} />
+        <Avatar name={current} size={56} />
         <div>
-          <p className="font-display text-2xl">{state.profile.name}</p>
-          <p className="text-sm text-[var(--ink-faint)]">{state.profile.email}</p>
+          <p className="font-display text-2xl">{current}</p>
+          <p className="text-sm text-[var(--ink-faint)]">{email}</p>
         </div>
       </div>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -99,7 +113,7 @@ function ProfileCard() {
           <TextInput id="name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field label="Email" htmlFor="email" hint="Managed by your sign-in provider">
-          <TextInput id="email" value={state.profile.email} disabled />
+          <TextInput id="email" value={email} disabled />
         </Field>
       </div>
       <div className="mt-4 flex items-center gap-3">
@@ -109,6 +123,11 @@ function ProfileCard() {
         {saved && (
           <span className="inline-flex items-center gap-1 text-[13px] font-medium text-emerald-700">
             <Check className="h-4 w-4" /> Saved
+          </span>
+        )}
+        {error && (
+          <span role="alert" className="text-[13px] font-medium text-rose-700">
+            {error}
           </span>
         )}
       </div>

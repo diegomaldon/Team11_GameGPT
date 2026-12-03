@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title id="t">GameGPT velocity: story points done per sprint</title>
+<desc id="d">Sprints 1 to 11 and EC finished 21 to 32 points each, 26 on average. Sprint 12 committed 67 points and had finished 31 by December 2.</desc>
+<style>
+  .bg{fill:#ffffff}.ink{fill:#191919}.ink2{fill:#666666}
+  .grid{stroke:#e7e7e7;stroke-width:1}.axis{stroke:#c2c2c2;stroke-width:1}
+  .done{fill:#257de0}.plan{fill:none;stroke:#257de0;stroke-width:2;stroke-dasharray:5 4}
+  .avg{stroke:#666666;stroke-width:1.5;stroke-dasharray:2 4}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}
+    .grid{stroke:#303030}.axis{stroke:#474747}
+    .done{fill:#338ced}.plan{stroke:#338ced}.avg{stroke:#9c9c9c}
+  }
+</style>
+<rect class="bg" width="760" height="400" rx="8"/>
+<text class="ink" x="56" y="28" font-size="16" font-weight="600">Story points done per sprint</text>
+<text class="ink2" x="56" y="47" font-size="12">Jira project TM11, read Dec 2, 2026 (evening). Dotted line: average of Sprints 1–11 and EC (26). Dashed outline: committed but not done.</text>
+<line class="grid" x1="56" x2="736" y1="344.0" y2="344.0"/>
+<text class="ink2" x="48" y="348.0" font-size="11" text-anchor="end">0</text>
+<line class="grid" x1="56" x2="736" y1="304.0" y2="304.0"/>
+<text class="ink2" x="48" y="308.0" font-size="11" text-anchor="end">10</text>
+<line class="grid" x1="56" x2="736" y1="264.0" y2="264.0"/>
+<text class="ink2" x="48" y="268.0" font-size="11" text-anchor="end">20</text>
+<line class="grid" x1="56" x2="736" y1="224.0" y2="224.0"/>
+<text class="ink2" x="48" y="228.0" font-size="11" text-anchor="end">30</text>
+<line class="grid" x1="56" x2="736" y1="184.0" y2="184.0"/>
+<text class="ink2" x="48" y="188.0" font-size="11" text-anchor="end">40</text>
+<line class="grid" x1="56" x2="736" y1="144.0" y2="144.0"/>
+<text class="ink2" x="48" y="148.0" font-size="11" text-anchor="end">50</text>
+<line class="grid" x1="56" x2="736" y1="104.0" y2="104.0"/>
+<text class="ink2" x="48" y="108.0" font-size="11" text-anchor="end">60</text>
+<line class="grid" x1="56" x2="736" y1="64.0" y2="64.0"/>
+<text class="ink2" x="48" y="68.0" font-size="11" text-anchor="end">70</text>
+<text class="ink2" font-size="11" transform="translate(16 204) rotate(-90)" text-anchor="middle">Story points</text>
+<path class="done" d="M67.5,344.0 V220.0 Q67.5,216.0 71.5,216.0 H92.8 Q96.8,216.0 96.8,220.0 V344.0 Z"/>
+<text class="ink2" x="82.2" y="362.0" font-size="11" text-anchor="middle">1</text>
+<text class="ink" x="82.2" y="210.0" font-size="11" text-anchor="middle">32</text>
+<path class="done" d="M119.8,344.0 V232.0 Q119.8,228.0 123.8,228.0 H145.1 Q149.1,228.0 149.1,232.0 V344.0 Z"/>
+<text class="ink2" x="134.5" y="362.0" font-size="11" text-anchor="middle">2</text>
+<path class="done" d="M172.1,344.0 V240.0 Q172.1,236.0 176.1,236.0 H197.4 Q201.4,236.0 201.4,240.0 V344.0 Z"/>
+<text class="ink2" x="186.8" y="362.0" font-size="11" text-anchor="middle">3</text>
+<path class="done" d="M224.4,344.0 V240.0 Q224.4,236.0 228.4,236.0 H249.7 Q253.7,236.0 253.7,240.0 V344.0 Z"/>
+<text class="ink2" x="239.1" y="362.0" font-size="11" text-anchor="middle">4</text>
+<rect class="plan" x="277.7" y="237.0" width="27.3" height="107.0" rx="4"/>
+<path class="done" d="M278.7,344.0 V244.0 Q278.7,240.0 282.7,240.0 H300.0 Q304.0,240.0 304.0,244.0 V344.0 Z"/>
+<text class="ink2" x="291.4" y="362.0" font-size="11" text-anchor="middle">5</text>
+<text class="ink" x="291.4" y="234.0" font-size="11" text-anchor="middle">26</text>
+<path class="done" d="M329.0,344.0 V232.0 Q329.0,228.0 333.0,228.0 H354.3 Q358.3,228.0 358.3,232.0 V344.0 Z"/>
+<text class="ink2" x="343.7" y="362.0" font-size="11" text-anchor="middle">6</text>
+<path class="done" d="M381.4,344.0 V248.0 Q381.4,244.0 385.4,244.0 H406.6 Q410.6,244.0 410.6,248.0 V344.0 Z"/>
+<text class="ink2" x="396.0" y="362.0" font-size="11" text-anchor="middle">7</text>
+<path class="done" d="M433.7,344.0 V244.0 Q433.7,240.0 437.7,240.0 H459.0 Q463.0,240.0 463.0,244.0 V344.0 Z"/>
+<text class="ink2" x="448.3" y="362.0" font-size="11" text-anchor="middle">8</text>
+<path class="done" d="M486.0,344.0 V248.0 Q486.0,244.0 490.0,244.0 H511.3 Q515.3,244.0 515.3,248.0 V344.0 Z"/>
+<text class="ink2" x="500.6" y="362.0" font-size="11" text-anchor="middle">9</text>
+<path class="done" d="M538.3,344.0 V264.0 Q538.3,260.0 542.3,260.0 H563.6 Q567.6,260.0 567.6,264.0 V344.0 Z"/>
+<text class="ink2" x="552.9" y="362.0" font-size="11" text-anchor="middle">10</text>
+<text class="ink" x="552.9" y="254.0" font-size="11" text-anchor="middle">21</text>
+<path class="done" d="M590.6,344.0 V252.0 Q590.6,248.0 594.6,248.0 H615.9 Q619.9,248.0 619.9,252.0 V344.0 Z"/>
+<text class="ink2" x="605.2" y="362.0" font-size="11" text-anchor="middle">11</text>
+<path class="done" d="M642.9,344.0 V260.0 Q642.9,256.0 646.9,256.0 H668.2 Q672.2,256.0 672.2,260.0 V344.0 Z"/>
+<text class="ink2" x="657.5" y="362.0" font-size="11" text-anchor="middle">EC</text>
+<rect class="plan" x="696.2" y="77.0" width="27.3" height="267.0" rx="4"/>
+<path class="done" d="M697.2,344.0 V224.0 Q697.2,220.0 701.2,220.0 H718.5 Q722.5,220.0 722.5,224.0 V344.0 Z"/>
+<text class="ink2" x="709.8" y="362.0" font-size="11" text-anchor="middle">12</text>
+<text class="ink" x="724.5" y="70.0" font-size="11" text-anchor="end">67 committed</text>
+<text class="ink" x="709.8" y="214.0" font-size="11" text-anchor="middle">31</text>
+<line class="avg" x1="56" x2="683.7" y1="239.7" y2="239.7"/>
+<line class="axis" x1="56" x2="736" y1="344.0" y2="344.0"/>
+<text class="ink2" x="396" y="388" font-size="11" text-anchor="middle">Sprint</text>
+</svg>
