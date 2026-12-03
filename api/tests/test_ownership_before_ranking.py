@@ -336,7 +336,7 @@ class AllOwnedPipeline:
     def __init__(self, *args, **kwargs) -> None:
         pass
 
-    async def recommend_outcome(self, user_id, query, *, timings=None):
+    async def recommend_outcome(self, user_id, query, *, timings=None, profile=None):
         return RecommendOutcome(recommendations=[], notice=ALL_OWNED_NOTICE)
 
 
@@ -362,7 +362,7 @@ def test_ac04_the_api_answers_200_with_the_notice(monkeypatch, client):
 
 def test_ac04_a_normal_response_has_no_notice(monkeypatch, client):
     class OnePick(AllOwnedPipeline):
-        async def recommend_outcome(self, user_id, query, *, timings=None):
+        async def recommend_outcome(self, user_id, query, *, timings=None, profile=None):
             rec = Recommendation(rank=1, title="Stardew Valley", reason="Cozy farming.")
             return RecommendOutcome(recommendations=[rec])
 

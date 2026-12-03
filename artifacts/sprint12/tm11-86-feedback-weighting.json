@@ -1,0 +1,222 @@
+{
+  "query": "something fun to play this weekend",
+  "k": 10,
+  "added": [
+    [
+      "Enter the Gungeon",
+      "NOT_INTERESTED"
+    ],
+    [
+      "Coffee Talk",
+      "WISHLISTED"
+    ]
+  ],
+  "before": {
+    "reactions": 1,
+    "results": [
+      {
+        "rank": 1,
+        "title": "Golf With Your Friends",
+        "score": 0.491772,
+        "feedback": 0.0,
+        "genres": [
+          "Sports",
+          "Party"
+        ]
+      },
+      {
+        "rank": 2,
+        "title": "My Time at Portia",
+        "score": 0.438304,
+        "feedback": 0.0,
+        "genres": [
+          "Simulation",
+          "RPG"
+        ]
+      },
+      {
+        "rank": 3,
+        "title": "Fall Guys",
+        "score": 0.422317,
+        "feedback": 0.0,
+        "genres": [
+          "Party",
+          "Battle Royale"
+        ]
+      },
+      {
+        "rank": 4,
+        "title": "Grim Fandango Remastered",
+        "score": 0.400898,
+        "feedback": 0.0,
+        "genres": [
+          "Adventure",
+          "Comedy"
+        ]
+      },
+      {
+        "rank": 5,
+        "title": "Deep Rock Galactic",
+        "score": 0.396909,
+        "feedback": 0.0,
+        "genres": [
+          "Co-op",
+          "Shooter"
+        ]
+      },
+      {
+        "rank": 6,
+        "title": "Apex Legends",
+        "score": 0.390352,
+        "feedback": -0.006028,
+        "genres": [
+          "Shooter",
+          "Battle Royale"
+        ]
+      },
+      {
+        "rank": 7,
+        "title": "The Long Dark",
+        "score": 0.382126,
+        "feedback": -0.006028,
+        "genres": [
+          "Survival"
+        ]
+      },
+      {
+        "rank": 8,
+        "title": "Untitled Goose Game",
+        "score": 0.37912,
+        "feedback": 0.0,
+        "genres": [
+          "Adventure",
+          "Comedy"
+        ]
+      },
+      {
+        "rank": 9,
+        "title": "Don't Starve Together",
+        "score": 0.376624,
+        "feedback": 0.0,
+        "genres": [
+          "Survival",
+          "Co-op"
+        ]
+      },
+      {
+        "rank": 10,
+        "title": "Night in the Woods",
+        "score": 0.374888,
+        "feedback": 0.0,
+        "genres": [
+          "Adventure",
+          "RPG"
+        ]
+      }
+    ]
+  },
+  "after": {
+    "reactions": 3,
+    "results": [
+      {
+        "rank": 1,
+        "title": "Golf With Your Friends",
+        "score": 0.491772,
+        "feedback": 0.0,
+        "genres": [
+          "Sports",
+          "Party"
+        ]
+      },
+      {
+        "rank": 2,
+        "title": "My Time at Portia",
+        "score": 0.468446,
+        "feedback": 0.030142,
+        "genres": [
+          "Simulation",
+          "RPG"
+        ]
+      },
+      {
+        "rank": 3,
+        "title": "Fall Guys",
+        "score": 0.422317,
+        "feedback": 0.0,
+        "genres": [
+          "Party",
+          "Battle Royale"
+        ]
+      },
+      {
+        "rank": 4,
+        "title": "Grim Fandango Remastered",
+        "score": 0.412955,
+        "feedback": 0.012057,
+        "genres": [
+          "Adventure",
+          "Comedy"
+        ]
+      },
+      {
+        "rank": 5,
+        "title": "Stardew Valley",
+        "score": 0.397326,
+        "feedback": 0.030142,
+        "genres": [
+          "Simulation",
+          "RPG"
+        ]
+      },
+      {
+        "rank": 6,
+        "title": "Cozy Grove",
+        "score": 0.397249,
+        "feedback": 0.042199,
+        "genres": [
+          "Simulation"
+        ]
+      },
+      {
+        "rank": 7,
+        "title": "Unpacking",
+        "score": 0.394031,
+        "feedback": 0.030142,
+        "genres": [
+          "Puzzle",
+          "Simulation"
+        ]
+      },
+      {
+        "rank": 8,
+        "title": "Untitled Goose Game",
+        "score": 0.391177,
+        "feedback": 0.012057,
+        "genres": [
+          "Adventure",
+          "Comedy"
+        ]
+      },
+      {
+        "rank": 9,
+        "title": "Night in the Woods",
+        "score": 0.386945,
+        "feedback": 0.012057,
+        "genres": [
+          "Adventure",
+          "RPG"
+        ]
+      },
+      {
+        "rank": 10,
+        "title": "Satisfactory",
+        "score": 0.384473,
+        "feedback": 0.012057,
+        "genres": [
+          "Simulation",
+          "Survival"
+        ]
+      }
+    ]
+  }
+}

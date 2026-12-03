@@ -373,8 +373,12 @@ curl -s -X POST http://localhost:8000/api/search \
 ## `POST /api/feedback`
 
 Store the player's feedback on one recommendation (TM11-83, REQ016): a
-`feedback_type`, an optional comment, and the database's `created_at`. Stored
-only; it doesn't affect ranking yet.
+`feedback_type`, an optional comment, and the database's `created_at`. From
+TM11-86 it also shapes the user's next `POST /api/recommend`: `NOT_INTERESTED`
+lowers games sharing that game's genres and tags, `WISHLISTED` raises them,
+and `ALREADY_PLAYED` moves no weights. The shift is capped at 0.15 of a 0..1
+retrieval score. A game marked `NOT_INTERESTED` or `ALREADY_PLAYED` is never
+recommended to that user again; see [feedback-weighting.md](feedback-weighting.md).
 
 **One feedback per recommendation, and the first submission wins.** The
 database enforces it with a unique key: `(recommendation_id, user_id)` on hosted
