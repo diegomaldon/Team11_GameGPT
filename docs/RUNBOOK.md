@@ -478,7 +478,8 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
    ```
    `commit` should be the merge commit's sha, because Render sets `RENDER_GIT_COMMIT`. Then
    open the Vercel URL, sign in as the demo account and run one search.
-4. **Before a live demo:**
+4. **Before a live demo:** the full checklist, walkthrough and fallbacks are in
+   [DEMO_SCRIPT.md](DEMO_SCRIPT.md) (TM11-94). In short:
    - The free Render plan sleeps after ~15 minutes idle and takes about a minute to wake.
      Hit `/api/health` a few minutes ahead, or change `plan` to `starter` in `render.yaml`.
    - The API runs the embedding model in process, so give it a few hundred MB of memory.

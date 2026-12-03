@@ -15,6 +15,7 @@
     "test:e2e:quarantine": "cross-env E2E_QUARANTINE=1 playwright test --retries=0",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
+    "demo:record": "playwright test --config playwright.demo.config.ts",
     "gen:api": "openapi-typescript ../openapi.json -o lib/api/schema.d.ts"
   },
   "dependencies": {

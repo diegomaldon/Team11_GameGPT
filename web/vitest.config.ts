@@ -22,9 +22,9 @@ export default defineConfig({
     environment: 'node',
     // `.next` holds compiled copies of source files; without this, every test would be
     // discovered twice once the app has been built locally.
-    // e2e/** is the Playwright suite (its .spec.ts files would otherwise match
+    // e2e/** and demo/** are Playwright suites (its .spec.ts files would otherwise match
     // Vitest's default include and blow up under the node environment).
-    exclude: ['node_modules/**', '.next/**', 'e2e/**'],
+    exclude: ['node_modules/**', '.next/**', 'e2e/**', 'demo/**'],
     coverage: {
       provider: 'v8',
       // Written to web/coverage/, which is what the CI upload-artifact step points at.
@@ -39,8 +39,9 @@ export default defineConfig({
         '**/*.config.*',
         '**/*.test.*',
         '**/*.d.ts',
-        // The Playwright suite, run on its own.
+        // The Playwright suites, run on their own (demo/** is TM11-94's recording).
         'e2e/**',
+        'demo/**',
         // Next.js shells with no logic of their own, exercised by the e2e suite.
         'app/layout.tsx',
         'app/(app)/layout.tsx',
