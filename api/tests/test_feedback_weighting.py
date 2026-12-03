@@ -436,6 +436,23 @@ def test_a_failed_feedback_read_still_recommends_unweighted(client):
     assert CountingPipeline.profiles == [EMPTY_PROFILE]  # unweighted
 
 
+def test_a_failed_feedback_read_skips_the_cache(client):
+    # TM11-96 B3: with no feedback yet, the answer is cached under "fb:none". After a
+    # Not interested, a failed read also fingerprints as "none", so it must not read
+    # that entry back (it would bring the rejected game back), nor store over it.
+    api, state = client
+    _ask(api)                       # no feedback yet: cached
+    state["profile"] = RuntimeError("db down")
+    _ask(api)
+    _ask(api)
+
+    assert CountingPipeline.runs == 3  # neither failed read was served from the cache
+
+    state["profile"] = EMPTY_PROFILE
+    _ask(api)
+    assert CountingPipeline.runs == 3  # the original entry is still there, unchanged
+
+
 # ───── the SQL, pinned on both schemas (PR #84 review) ─────
 #
 # The hosted shape has never run against the hosted project, and a failed read
