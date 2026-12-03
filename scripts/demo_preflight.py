@@ -14,7 +14,9 @@ path the script does and says plainly whether the demo is safe to run live:
   4. history  GET /api/history: the past searches the script shows are there.
 
 Each check is PASS, WARN (the demo still works, but something to know) or FAIL
-(switch to the fallback in DEMO_SCRIPT.md). Exit code 0 means no FAIL.
+(switch to the fallback in DEMO_SCRIPT.md). Exit code 0 means no FAIL. If the API
+refuses the token at the library check, search and history are skipped: they would
+only fail the same way.
 
 The search is a real one: it calls the LLM and saves a history row on the demo
 account, where it reads as the morning's rehearsal.
@@ -25,7 +27,8 @@ Usage (from the repo root):
 
 Once TM11-131 is deployed every route needs the demo account's access token. Put
 it in GAMEGPT_DEMO_TOKEN (read from the environment, so it stays out of shell
-history and out of the report).
+history and out of the report). DEMO_SCRIPT.md says where to copy it from. It
+expires after about an hour.
 """
 
 from __future__ import annotations
@@ -51,6 +54,7 @@ WAKE_BUDGET_S = 120.0
 TOKEN_ENV = "GAMEGPT_DEMO_TOKEN"
 
 PASS, WARN, FAIL = "PASS", "WARN", "FAIL"
+SKIP = "SKIP"  # not run, because an earlier check already failed
 
 
 @dataclass
@@ -65,6 +69,8 @@ class Report:
     api: str
     started_at: str
     checks: list[Check] = field(default_factory=list)
+    # Set when the API refused the token. The checks after it would fail the same way.
+    auth_refused: bool = False
 
     def add(self, name: str, status: str, detail: str) -> None:
         self.checks.append(Check(name, status, detail))
@@ -104,6 +110,16 @@ def looks_like_offline_ranking(query: str, reasons: list[str]) -> bool:
     return bool(reasons) and all((r or "").startswith(opener) for r in reasons)
 
 
+def _json_object(res: httpx.Response) -> dict[str, Any] | None:
+    """The body as a JSON object, or None when it isn't one. A proxy or a wake page can
+    answer 200 with HTML, and a traceback there would hide the fallback guidance."""
+    try:
+        body = res.json()
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
 def wake(client: httpx.Client, report: Report, *, budget_s: float = WAKE_BUDGET_S,
          sleep: Callable[[float], None] = time.sleep,
          clock: Callable[[], float] = time.monotonic) -> bool:
@@ -112,13 +128,15 @@ def wake(client: httpx.Client, report: Report, *, budget_s: float = WAKE_BUDGET_
     while True:
         try:
             res = client.get("/api/health", timeout=15.0)
-            if res.status_code == 200:
-                commit = (res.json() or {}).get("commit") or "unknown"
+            body = _json_object(res) if res.status_code == 200 else None
+            if body is not None:
+                commit = body.get("commit") or "unknown"
                 waited = clock() - started
                 note = f"; woke after {waited:.0f} s" if waited >= 5 else ""
                 report.add("wake", PASS, f"healthy, commit `{commit}`{note}")
                 return True
-            last_error = f"HTTP {res.status_code}"
+            last_error = ("non-JSON response" if res.status_code == 200
+                          else f"HTTP {res.status_code}")
         except httpx.HTTPError as exc:
             last_error = type(exc).__name__
         if clock() - started >= budget_s:
@@ -138,13 +156,18 @@ def check_library(client: httpx.Client, report: Report) -> list[str] | None:
         report.add("library", FAIL, f"no response ({type(exc).__name__})")
         return None
     if _auth_failed(res):
+        report.auth_refused = True
         report.add("library", FAIL, f"HTTP {res.status_code}: set {TOKEN_ENV} to the demo "
-                   "account's access token")
+                   "account's access token, copied within the hour")
         return None
     if res.status_code != 200:
         report.add("library", FAIL, f"HTTP {res.status_code}")
         return None
-    titles = [i.get("title", "") for i in res.json().get("items", [])]
+    body = _json_object(res)
+    if body is None:
+        report.add("library", FAIL, "non-JSON response")
+        return None
+    titles = [i.get("title", "") for i in body.get("items") or []]
     if OWNED_MATCH not in titles:
         report.add("library", FAIL, f"{len(titles)} games, no {OWNED_MATCH}: reset the demo "
                    "account (seed_demo.py --hosted --reset)")
@@ -173,7 +196,11 @@ def check_search(client: httpx.Client, report: Report, library: list[str] | None
     if res.status_code != 200:
         report.add("search", FAIL, f"HTTP {res.status_code} after {elapsed:.1f} s")
         return
-    body: dict[str, Any] = res.json()
+    parsed = _json_object(res)
+    if parsed is None:
+        report.add("search", FAIL, f"non-JSON response after {elapsed:.1f} s")
+        return
+    body: dict[str, Any] = parsed
     picks = body.get("recommendations") or []
     titles = [p.get("title", "") for p in picks]
     notice = (body.get("notice") or {}).get("code")
@@ -207,7 +234,11 @@ def check_history(client: httpx.Client, report: Report) -> None:
     if res.status_code != 200:
         report.add("history", FAIL, f"HTTP {res.status_code}")
         return
-    items = res.json().get("items", [])
+    body = _json_object(res)
+    if body is None:
+        report.add("history", FAIL, "non-JSON response")
+        return
+    items = body.get("items") or []
     if not items:
         report.add("history", WARN, "empty: the script's History step will have nothing "
                    "to show. Reset the demo account")
@@ -221,6 +252,9 @@ def run(client: httpx.Client, api: str, *, now: datetime | None = None) -> Repor
     if not wake(client, report):
         return report
     library = check_library(client, report)
+    if report.auth_refused:
+        report.add("search, history", SKIP, "not run: the API refused the token")
+        return report
     check_search(client, report, library)
     check_history(client, report)
     return report

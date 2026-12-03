@@ -38,11 +38,14 @@ def api(
     recommend_status: int = 200,
     history: list[dict[str, Any]] | None = None,
     seen: list[httpx.Request] | None = None,
+    raw: dict[str, httpx.Response] | None = None,
 ) -> httpx.MockTransport:
     def handler(req: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(req)
         path = req.url.path
+        if raw and path in raw:
+            return raw[path]
         if path == "/api/health":
             return health() if health else httpx.Response(200, json={"status": "ok",
                                                                       "commit": "abc1234"})
@@ -105,6 +108,49 @@ def test_an_unauthorised_library_fails_and_says_which_variable_to_set():
     assert check.status == dp.FAIL
     assert dp.TOKEN_ENV in check.detail
     assert not report.ok
+
+
+def test_a_refused_token_stops_before_search_and_history():
+    # Search would only report a bare "HTTP 401", and it would add nothing.
+    seen: list[httpx.Request] = []
+    report = run(api(library_status=403, seen=seen))
+    assert statuses(report) == {"wake": "PASS", "library": dp.FAIL,
+                                "search, history": dp.SKIP}
+    assert {r.url.path for r in seen} == {"/api/health", "/api/library"}
+    assert report.verdict.startswith("FAIL")
+
+
+HTML_200 = httpx.Response(200, text="<html>Service waking up</html>",
+                          headers={"content-type": "text/html"})
+
+
+@pytest.mark.parametrize("path, check", [("/api/library", "library"),
+                                         ("/api/recommend", "search"),
+                                         ("/api/history", "history")])
+def test_a_non_json_200_fails_the_check_instead_of_crashing(path, check):
+    report = run(api(raw={path: HTML_200}))
+    found = next(c for c in report.checks if c.name == check)
+    assert found.status == dp.FAIL
+    assert "non-JSON response" in found.detail
+    assert not report.ok
+
+
+def test_a_json_200_that_is_not_an_object_fails_too():
+    report = run(api(raw={"/api/history": httpx.Response(200, json=["not", "an", "object"])}))
+    assert statuses(report)["history"] == dp.FAIL
+
+
+def test_a_health_page_that_is_not_json_is_not_awake_yet():
+    now = [0.0]
+
+    def sleep(s: float) -> None:
+        now[0] += s
+
+    with dp.make_client(API, None, api(health=lambda: HTML_200)) as client:
+        report = dp.Report(api=API, started_at="t")
+        assert not dp.wake(client, report, budget_s=10, sleep=sleep, clock=lambda: now[0])
+    assert report.checks[0].status == dp.FAIL
+    assert "non-JSON response" in report.checks[0].detail
 
 
 def test_a_library_without_the_owned_match_fails():
