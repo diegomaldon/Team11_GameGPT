@@ -1,24 +1,27 @@
-"""docs/models/structure-as-built.svg (TM11-92): the block definition diagram, as built."""
+"""docs/models/structure-as-built.svg (TM11-92): the block definition diagram, as built.
+
+Drawn in the CIS453 Visual Paradigm style (see svglib.py).
+"""
 import sys
 
-from svglib import Svg
+from svglib import SKY, SKY_EDGE, Svg
 
 OUT = sys.argv[1]
 W, H = 1720, 1330
 s = Svg(W, H, "GameGPT structure diagram, as built",
         "The CIS453 block definition diagram reconciled with the implementation: services, "
         "web route handlers, infrastructure, enumerations and the core domain.")
-s.text(20, 30, "GameGPT structure diagram (block definition), as built (TM11-92, Dec 2026)",
-       size=17, weight="bold")
-s.text(20, 50, "Same packages as the CIS453 model plus Web. Names are the classes and tables in "
-       "the code. Services reach the domain through api/db/repositories.py.",
-       size=12, fill="#4a5568")
+FRAME = s.placeholder()  # drawn last-but-under, once the height is known
+s.text(W - 20, 22, "Names are the classes and tables in the code. Services reach the domain "
+       "through api/db/repositories.py.", size=10.5, anchor="end")
 
 
 def package(x, y, w, h, name):
-    s.rect(x, y, 170, 20, fill="#dbeefb", stroke="#2b6cb0", sw=1.2)
-    s.text(x + 8, y + 14, name, size=12, weight="bold")
-    s.rect(x, y + 20, w, h - 20, fill="#f7fbff", stroke="#2b6cb0", sw=1.4)
+    # Visual Paradigm's package: a sky-blue tab holding the name, then the body.
+    tab = len(name) * 6 + 20
+    s.rect(x, y, tab, 18, fill=SKY, stroke=SKY_EDGE, sw=1)
+    s.text(x + 8, y + 13, name, size=10.5)
+    s.rect(x, y + 18, w, h - 18, fill=SKY, stroke=SKY_EDGE, sw=1)
 
 
 def row(x0, y, blocks, w=215, gap=20):
@@ -99,7 +102,7 @@ for t in ["QueryParser", "EmbeddingService", "HybridRetriever", "DeduplicationSe
 s.line([mid("HybridRetriever", "r"), mid("VectorStore", "l")], end="arrow")
 s.line([mid("LibrarySyncService", "r"), mid("SteamClient", "l")], end="arrow")
 s.line([mid("SteamClient", "r"), mid("TitleMatcher", "l")], end="arrow")
-s.text(1500, 112 - 4, "uses", size=10.5, fill="#4a5568", italic=True)
+s.text(1500, 112 - 4, "uses", size=10.5, italic=True)
 
 # Web, Infrastructure, Enumerations
 top = svc_bottom + 25
@@ -156,7 +159,7 @@ dr1, dh1 = row(40, dt + 40, [
     ("Query", "changed", ["queryId, queryText, createdAt", "embedding: column only,",
                           "never written"]),
     ("Recommendation", "same", ["rank (1–5), explanation,", "generatedAt"]),
-    ("RecommendationFeedback", "changed", ["feedbackType, createdAt", "+ comment (≤500)",
+    ("RecommendationFeedback", "changed", ["feedbackType, createdAt", "comment (≤500, added)",
                                            "one per user per result"]),
 ], w=215)
 d.update(dr1)
@@ -209,7 +212,8 @@ compose((gx, d["Game"][1] + d["Game"][3]), dm("GameEmbedding", "t"),
         via=[(gx, dm("GameEmbedding", "t")[1] - 20),
              (dm("GameEmbedding", "t")[0], dm("GameEmbedding", "t")[1] - 20)])
 
-s.legend(1450, dt + 40 + dh1 + 50, ["same", "changed", "new", "gone"])
+s.legend(1400, dt + 40 + dh1 + 50, ["same", "changed", "new", "gone"])
 s.h = dom_bottom + 20
+s.fill(FRAME, lambda: s.frame("bdd [Package] GameGPT, as built (TM11-92)"))
 s.save(OUT)
 print("wrote", OUT)

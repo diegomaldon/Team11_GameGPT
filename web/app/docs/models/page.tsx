@@ -46,13 +46,14 @@ const REQUIREMENTS: { id: string; name: string; built: string; status: Status }[
 
 const TONE = { Met: "good", "Re-scoped": "warn", "Partly met": "bad" } as const;
 
-// The colour key the model scripts draw with (scripts/models/svglib.py).
+// The status stereotypes the model scripts draw with (scripts/models/svglib.py). The
+// diagrams use the CIS453 Visual Paradigm style, so status is a keyword, not a colour.
 const LEGEND = [
-  { swatch: "bg-[#dbeefb] border-[#2b6cb0]", label: "As designed in CIS453" },
-  { swatch: "bg-[#fdebc8] border-[#b7791f]", label: "Built, but changed or re-scoped" },
-  { swatch: "bg-[#d8f2dc] border-[#2f855a]", label: "Added during the build" },
-  { swatch: "bg-[#eef0f3] border-dashed border-[#4a5568]", label: "Partly built" },
-  { swatch: "bg-[#f4f4f4] border-dotted border-[#9aa0a6]", label: "In CIS453, not built or replaced" },
+  { keyword: "no keyword", label: "As designed in CIS453" },
+  { keyword: "«changed»", label: "Built, but changed or re-scoped" },
+  { keyword: "«new»", label: "Added during the build" },
+  { keyword: "«partial»", label: "Partly built" },
+  { keyword: "«replaced»", label: "In CIS453, not built as one element" },
 ];
 
 export default function ModelsPage() {
@@ -175,11 +176,14 @@ export default function ModelsPage() {
         title="Use cases, as built"
         intro={
           <div className="flex flex-col gap-4">
-            <p>All three diagrams share one colour key:</p>
+            <p>
+              The diagrams are drawn in the CIS453 Visual Paradigm style, so they sit next to
+              the originals below. A stereotype on each element says how it changed:
+            </p>
             <ul className="flex flex-wrap gap-x-6 gap-y-2">
               {LEGEND.map((l) => (
                 <li key={l.label} className="flex items-center gap-2 text-[14px]">
-                  <span aria-hidden className={`h-4 w-6 rounded border-2 ${l.swatch}`} />
+                  <span className="font-semibold text-[var(--heading)]">{l.keyword}</span>
                   {l.label}
                 </li>
               ))}

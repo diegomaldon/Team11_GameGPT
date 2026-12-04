@@ -1,7 +1,10 @@
-"""docs/models/recommend-sequence.svg (TM11-92): the recommendation flow as implemented."""
+"""docs/models/recommend-sequence.svg (TM11-92): the recommendation flow as implemented.
+
+Drawn in the CIS453 Visual Paradigm style (see svglib.py): ":Class" lifeline heads.
+"""
 import sys
 
-from svglib import Svg
+from svglib import BLOCK, INK, Svg
 
 OUT = sys.argv[1]
 
@@ -102,25 +105,25 @@ s = Svg(W, H, "Recommendation sequence, as built",
         "From typing a query on Discover to three ranked picks: auth, cache, parse, embed, "
         "hybrid retrieval, ownership filter with refill, LLM ranking with fallback, and the "
         "background history write.")
-s.text(20, 30, "Recommendation flow, as implemented (TM11-92, Dec 2026)", size=17, weight="bold")
-s.text(20, 50, "POST /api/recommend on main. [stage: …] marks the Server-Timing stages. "
-       "Purchase links and ownership badges come from the game detail call at the end.",
-       size=12, fill="#4a5568")
+s.frame("sd [Interaction] Recommend, as implemented (TM11-92)")
+s.text(W - 20, 22, "[stage: …] marks the Server-Timing stages. Purchase links and ownership "
+       "badges come from the game detail call at the end.", size=10.5, anchor="end")
 
 # Lifeline heads and lines
 for k, name, sub in LIVES:
     cx = x[k]
     if k == "user":
         s.actor(cx, TOP - 18, "")
-        s.text(cx, TOP + 50, name, size=12, anchor="middle", weight="bold")
+        s.text(cx, TOP + 50, name, size=11, anchor="middle")
     else:
         w = 116
-        s.rect(cx - w / 2, TOP, w, 44 if sub else 34, fill="#dbeefb", stroke="#2b6cb0", sw=1.4)
-        s.text(cx, TOP + 20, name, size=11.5 if len(name) < 17 else 10.5, anchor="middle",
-               weight="bold")
+        # Visual Paradigm lifeline head: ":Class" in a pale-blue box, heavy border.
+        label = name if name[0] in "/P" or " " in name else f":{name}"
+        s.rect(cx - w / 2, TOP, w, 44 if sub else 34, fill=BLOCK, stroke=INK, sw=1.5)
+        s.text(cx, TOP + 20, label, size=11 if len(label) < 17 else 10, anchor="middle")
         if sub:
-            s.text(cx, TOP + 36, sub, size=9.5, anchor="middle", fill="#4a5568")
-    s.line([(cx, TOP + 60), (cx, H - 30)], dash="4 4", color="#a0aec0")
+            s.text(cx, TOP + 36, sub, size=9.5, anchor="middle")
+    s.line([(cx, TOP + 60), (cx, H - 30)], dash="5 4", color=INK)
 
 y = TOP + 85
 stack = []
@@ -145,7 +148,7 @@ for st in steps:
         ax = x[a]
         s.line([(ax, y - 6), (ax + 28, y - 6), (ax + 28, y + 8), (ax + 2, y + 8)], end="solid")
         if left:
-            s.label_bg(ax - 8 - len(label) * 3.1, y + 3, label, size=11)
+            s.label_bg(ax - 8 - len(label) * 3.1, y + 3, label, size=11, bg="#ffffff")
         else:
             s.text(ax + 34, y + 5, label, size=11)
         y += ROW
@@ -154,24 +157,24 @@ for st in steps:
         ax, bx = x[a], x[b]
         s.line([(ax, y), (bx, y)], dash="6 4" if ret else None, end="arrow" if ret else "solid")
         lx = (ax + bx) / 2
-        s.label_bg(lx, y - 7, label, size=11)
+        s.label_bg(lx, y - 7, label, size=11, bg="#ffffff")
         y += ROW
 
 for f in frames:
     s.rect(f["x0"], f["y0"], f["x1"] - f["x0"], f["y1"] - f["y0"], fill="none",
-           stroke="#4a5568", sw=1.1)
+           stroke=INK, sw=1)
     tag = f["kind"]
     tw = len(tag) * 7 + 14
-    s.add(f'<path d="M{f["x0"]},{f["y0"]} h{tw} v12 l-6,6 h-{tw - 6} Z" fill="#edf2f7" '
-          f'stroke="#4a5568" stroke-width="1"/>')
+    s.add(f'<path d="M{f["x0"]},{f["y0"]} h{tw} v12 l-6,6 h-{tw - 6} Z" fill="#ffffff" '
+          f'stroke="{INK}" stroke-width="1"/>')
     s.text(f["x0"] + 5, f["y0"] + 13, tag, size=10.5, weight="bold")
     if f["cond"]:
-        s.text(f["x0"] + tw + 6, f["y0"] + 13, f"[{f['cond']}]", size=10.5, fill="#4a5568",
+        s.text(f["x0"] + tw + 6, f["y0"] + 13, f"[{f['cond']}]", size=10.5,
                italic=True)
     for ey, cond in f["elses"]:
-        s.line([(f["x0"], ey), (f["x1"], ey)], dash="5 4", color="#4a5568", sw=1)
+        s.line([(f["x0"], ey), (f["x1"], ey)], dash="5 4", color=INK, sw=1)
         if cond:
-            s.text(f["x0"] + 6, ey + 13, f"[{cond}]", size=10.5, fill="#4a5568", italic=True)
+            s.text(f["x0"] + 6, ey + 13, f"[{cond}]", size=10.5, italic=True)
 
 s.save(OUT)
 print("wrote", OUT, W, H)
