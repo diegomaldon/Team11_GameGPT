@@ -315,4 +315,4 @@ Each member checks the whole report, then adds their name and the date here.
 | Diego Maldonado | Yes | 2026-12-03 |
 | Fred Joseph | Yes | 2026-12-03 |
 | Maceo Morgan | Yes | 2026-12-03 |
-| Noah Merhai | | |
+| Noah Merhai | Yes | 2026-12-04 |
