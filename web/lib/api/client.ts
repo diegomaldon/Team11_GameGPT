@@ -66,8 +66,11 @@ export { ApiError, NETWORK_ERROR_CODE, REQUEST_TIMEOUT_CODE };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** REQ040's 10 second budget plus room for the network. */
-export const RECOMMEND_TIMEOUT_MS = 15_000;
+/**
+ * REQ040 holds the API to 10 seconds. The client waits longer so a hosted server that is
+ * still waking up, or still loading the search model after a restart, can answer.
+ */
+export const RECOMMEND_TIMEOUT_MS = 45_000;
 /** A plain database read. */
 export const READ_TIMEOUT_MS = 10_000;
 

@@ -29,8 +29,8 @@ from api.observability.stage_timings import SERVER_TIMING_HEADER, STAGES, TOTAL_
 
 ENDPOINT = "/api/recommend"
 CEILING_MS = TOTAL_BUDGET_MS
-# The web client gives up on a recommendation after 15 s (RECOMMEND_TIMEOUT_MS), so a
-# request that takes longer has already failed for the user.
+# A recommendation slower than 15 s counts as failed. The web client waits longer
+# (RECOMMEND_TIMEOUT_MS, 45 s) only so a server that is still waking up can answer.
 REQUEST_TIMEOUT_SECONDS = 15.0
 NO_RESPONSE = "no response"
 TOO_SLOW = f"over {REQUEST_TIMEOUT_SECONDS:.0f} s"

@@ -121,3 +121,37 @@ async def test_stub_vectors_are_labelled_as_the_stub():
 
 def test_model_name_is_the_configured_model():
     assert EmbeddingService(model="fake/model", use_stub=False).model_name == "fake/model"
+
+
+def test_concurrent_first_loads_build_the_model_once(monkeypatch):
+    """A search that arrives while the startup warm-up is still loading the model waits
+    for that load instead of starting a second one. On Render's free instance a second
+    load doubled the time and the memory, so the first search timed out (and could run
+    the instance out of memory)."""
+    import sys
+    import threading
+    import time
+    import types
+
+    builds = []
+
+    class SlowModel:
+        def __init__(self, name):
+            builds.append(name)
+            time.sleep(0.2)  # long enough for every thread to reach _load first
+
+    fake = types.ModuleType("sentence_transformers")
+    fake.SentenceTransformer = SlowModel
+    monkeypatch.setitem(sys.modules, "sentence_transformers", fake)
+    monkeypatch.setattr(EmbeddingService, "_shared_model", None)
+
+    service = EmbeddingService(model="some/model", use_stub=False)
+    models = []
+    threads = [threading.Thread(target=lambda: models.append(service._load())) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert builds == ["some/model"]
+    assert len(models) == 4 and all(m is models[0] for m in models)

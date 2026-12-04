@@ -166,7 +166,7 @@ attempt gets what's left of its share, and none starts once it's spent. The
 Anthropic client is built with `max_retries=0`, so its SDK doesn't retry on top
 of this. A hung provider therefore degrades in about 7.5 s rather than after
 Gemini's 30 s client timeout twice over, which keeps a degraded recommend inside
-REQ040's 10 s and the web client's 15 s limit (TM11-77, PR #70). When every configured provider has
+REQ040's 10 s and the web client's 45 s limit (TM11-77, PR #70). When every configured provider has
 failed, the deterministic ranker's picks (the top unowned games in retrieval
 order) are returned, and one warning says ranking degraded:
 

@@ -198,7 +198,7 @@ Language, View Past Recommendations, View Game Details).
   | Detail | "Couldn't load this game's details" + "Try again in about 30 seconds." | Same |
 
 - **Timeouts:** `request()` in `lib/api/client.ts` gives up after
-  `RECOMMEND_TIMEOUT_MS` (15 s, REQ040's 10 s plus network) for recommend and
+  `RECOMMEND_TIMEOUT_MS` (45 s, so a waking server can answer) for recommend and
   `READ_TIMEOUT_MS` (10 s) for the library and history reads. It throws `ApiError` with
   `code = REQUEST_TIMEOUT_CODE`. Syncs, CSV uploads and feedback have no limit. A
   library read that times out shows the existing "Couldn't load your imported games"

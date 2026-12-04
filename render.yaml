@@ -11,9 +11,14 @@ services:
     # CPU-only torch first. A plain install pulls the CUDA build (several GB of GPU
     # libraries) that a CPU instance can't use and the free plan has no room for.
     # sentence-transformers then finds torch already installed and keeps it.
+    # The last step downloads the search model into HF_HOME (below), inside the project
+    # folder, which Render keeps from the build. Otherwise every wake-up downloads it
+    # again before the first search can run.
     buildCommand: >-
       pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu &&
-      pip install -r api/requirements.txt
+      pip install -r api/requirements.txt &&
+      python -c "from sentence_transformers import SentenceTransformer as S;
+      S('sentence-transformers/all-MiniLM-L6-v2')"
     startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     autoDeploy: true
@@ -21,6 +26,9 @@ services:
       # Same Python as CI, so Render doesn't pick a newer default we never test on.
       - key: PYTHON_VERSION
         value: 3.12.8
+      # Where the model is downloaded at build time and read at run time.
+      - key: HF_HOME
+        value: /opt/render/project/src/.cache/huggingface
       # Render auto-provides RENDER_GIT_COMMIT; config.py reads it, so no
       # GIT_COMMIT entry is needed here. Everything else is set per-environment
       # in the dashboard (sync: false = not committed to the blueprint).

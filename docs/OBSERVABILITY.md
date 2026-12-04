@@ -268,7 +268,8 @@ stage comes from the `Server-Timing` header.
 Each query is a benchmark prompt with a run tag added, so the response cache never
 answers and every request runs the whole pipeline. A level **passes** when its p95
 end-to-end time is within 10 seconds and no request failed. A request that takes
-longer than 15 seconds counts as failed, because the web client has given up by then.
+longer than 15 seconds counts as failed. (The web client waits up to 45 seconds, but only
+so a server that is still waking up can answer.)
 
 ```bash
 uvicorn api.main:app --port 8000                     # in one terminal

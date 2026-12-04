@@ -55,7 +55,7 @@
 <text x="144.0" y="170.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#2d3748">types a description, presses Search</text>
 <path d="M208.0,209.0 L336.0,209.0" fill="none" stroke="#1a202c" stroke-width="1.2" marker-end="url(#solid)"/>
 <rect x="132.5" y="192.0" width="279.0" height="16.0" rx="0" fill="#ffffff" stroke="none" stroke-width="0"/>
-<text x="272.0" y="204.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#2d3748">recommend(query): Bearer token, 15 s timeout</text>
+<text x="272.0" y="204.0" font-size="11" text-anchor="middle" font-weight="normal" fill="#2d3748">recommend(query): Bearer token, 45 s timeout</text>
 <path d="M336.0,237.0 L364.0,237.0 L364.0,251.0 L338.0,251.0" fill="none" stroke="#1a202c" stroke-width="1.2" marker-end="url(#solid)"/>
 <text x="370.0" y="248.0" font-size="11" text-anchor="start" font-weight="normal" fill="#1a202c">TokenVerifier: current_user_id() → 401 if bad</text>
 <path d="M336.0,311.0 L592.0,311.0" fill="none" stroke="#1a202c" stroke-width="1.2" marker-end="url(#solid)"/>

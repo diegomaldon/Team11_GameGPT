@@ -49,7 +49,7 @@ def close():
 
 
 msg("user", "web", "types a description, presses Search")
-msg("web", "api", "recommend(query): Bearer token, 15 s timeout")
+msg("web", "api", "recommend(query): Bearer token, 45 s timeout")
 selfmsg("api", "TokenVerifier: current_user_id() → 401 if bad")
 frame("par", "both fail soft", ["api", "db"])
 msg("api", "dedup", "library_fingerprint(user)")

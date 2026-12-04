@@ -56,13 +56,34 @@ afterEach(() => {
 });
 
 describe("request time limits", () => {
-  it("gives up on a recommend after 15 seconds with a timeout error", async () => {
+  it("gives up on a recommend after 45 seconds with a timeout error", async () => {
     vi.stubGlobal("fetch", hangingFetch());
 
-    const err = await rejectionAfter(recommend("cozy farming"), 15_000);
+    const err = await rejectionAfter(recommend("cozy farming"), 45_000);
 
     expect(err).toBeInstanceOf(ApiError);
     expect((err as InstanceType<typeof ApiError>).code).toBe(REQUEST_TIMEOUT_CODE);
+  });
+
+  it("waits for a server that takes 30 seconds to wake up and answer", async () => {
+    // Answers after 30 s, unless the client aborts first, as a browser fetch would.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((resolve, reject) => {
+            setTimeout(() => resolve(response(200, { recommendations: [] })), 30_000);
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError")),
+            );
+          }),
+      ),
+    );
+
+    const pending = recommend("cozy farming");
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    await expect(pending).resolves.toEqual({ recommendations: [] });
   });
 
   it("lets a recommend that answers inside the limit through", async () => {
