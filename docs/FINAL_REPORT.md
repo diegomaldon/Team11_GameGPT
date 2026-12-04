@@ -21,6 +21,9 @@ still open were this report and the poster (TM11-95).
 - [Member sections](#member-sections)
 - [Team review](#team-review)
 
+The CIS454 template version of this report is in
+[final-report/GameGPT_Final_Report.pdf](final-report/GameGPT_Final_Report.pdf).
+
 ## Architecture
 
 The full design is in [ARCHITECTURE.md](ARCHITECTURE.md), and the SysML and UML models
@@ -281,7 +284,14 @@ Ranking quality and resilience: explanation quality (TM11-70, 166), retry and gr
 degradation (TM11-72), the response cache (TM11-73), and detail-panel retries with
 page-view logging (TM11-79). In Sprint 12: the coverage gate (TM11-98), the deployment
 runbook and demo reset (TM11-22), the scheduled catalogue refresh (TM11-100) and the final
-security review (TM11-91). Scrum master for Sprints 3, 7 and 11.
+security review (TM11-91), plus the hosted demo-reset guard (TM11-183) that came out of
+reviewing #92. I also applied the five pending migrations to the hosted database and checked
+them with `verify_rls.py`, and fixed live sign-in, which was redirecting to localhost because
+of the Supabase Site URL. Scrum master for Sprints 3, 7 and 11.
+
+**Course-template report:** the CIS454 final report template, filled in with the team's code
+evidence, is in [final-report/GameGPT_Final_Report.pdf](final-report/GameGPT_Final_Report.pdf)
+([.docx](final-report/GameGPT_Final_Report.docx)).
 
 **Went well:** measuring before tuning. The retrieval benchmark pointed straight at the
 query-parser gaps that TM11-160 closed, and per-stage timings told us where the 10-second
