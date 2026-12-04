@@ -8,8 +8,9 @@ imports a library by hand or by CSV, then describes what they want in plain word
 each with a reason, where to buy it, and a way to give feedback.
 
 Every number below comes from Jira (project TM11) or the repo on 2026-12-03, the day
-before the presentation. Sprint 12's row is a snapshot from that day: the only stories
-still open were this report and the poster (TM11-95).
+before the presentation. Sprint 12's row is a snapshot from Dec 4: the only items still
+open were this report, the poster (TM11-95) and the Adapter pattern homework story
+(TM11-184, added to the sprint on Dec 3).
 
 ## Contents
 
@@ -21,8 +22,11 @@ still open were this report and the poster (TM11-95).
 - [Member sections](#member-sections)
 - [Team review](#team-review)
 
-The CIS454 template version of this report is in
-[final-report/GameGPT_Final_Report.pdf](final-report/GameGPT_Final_Report.pdf).
+**The full report for submission** is the CIS454 template version,
+[final-report/GameGPT_Final_Report.pdf](final-report/GameGPT_Final_Report.pdf)
+([.docx](final-report/GameGPT_Final_Report.docx)). It has the rubric's sections (analysis
+and design, story metrics, hours, and each member's object-oriented programming, coding
+standards and unit testing evidence), plus everything in this page.
 
 ## Architecture
 
@@ -98,24 +102,26 @@ rollover, TM11-133, is the Sprint 6 Report story, not product work.
 | 10 | 6 | 21 | 21 | 0 | 24.8 |
 | 11 | 8 | 24 | 24 | 0 | 32.5 |
 | EC | 7 | 22 | 22 | 0 | 24.0 |
-| 12 | 19 | 67 | 59 (Dec 3) | none | 62.6 (Dec 3) |
+| 12 | 20 | 70 | 59 (Dec 4) | none | 66.8 (Dec 4) |
 
 - **Velocity:** 313 points done over Sprints 1 to 11 and EC, an average of 26 per sprint.
-  Sprint 12 was a 67-point push before the presentation, and 59 were done by Dec 3.
+  Sprint 12 was a 70-point push before the presentation, and 59 were done by Dec 4.
   The velocity chart and the two biggest estimation misses are in
   [RETROSPECTIVE.md](RETROSPECTIVE.md).
 - **Predictability:** every sprint before 12 finished what it committed, except the
   1-point Sprint 6 Report story, which moved from Sprint 5 to 6.
 - **Hours:** 339.2 hours logged in Jira over Sprints 1 to 11 and EC, an average of 28.3
-  per sprint, and 62.6 in Sprint 12 (counted Dec 3):
+  per sprint, and 66.8 in Sprint 12 (counted Dec 4). Here a worklog counts in the sprint
+  of the issue it's on. The template report counts it in the sprint its start date falls
+  in, so its per-sprint hours differ a little; the totals agree to within 0.6 hours.
 
   | Member | Sprints 1–11 and EC | Sprint 12 | Total |
   |---|---|---|---|
-  | Diego Maldonado | 77.5 | 22.7 | 100.2 |
+  | Diego Maldonado | 77.5 | 24.9 | 102.4 |
   | Fred Joseph | 95.0 | 13.2 | 108.2 |
-  | Maceo Morgan | 70.8 | 9.7 | 80.5 |
-  | Noah Merhai | 95.9 | 17.0 | 112.9 |
-  | **Team** | **339.2** | **62.6** | **401.8** |
+  | Maceo Morgan | 70.8 | 11.2 | 82.0 |
+  | Noah Merhai | 95.9 | 17.5 | 113.4 |
+  | **Team** | **339.2** | **66.8** | **406.0** |
 
 - **Delivery:** 92 merged pull requests before this report, and 364 commits on `main`.
 - **Tests:** CI on `main` runs 1,363 API tests (1,279 offline and 84 against a seeded
