@@ -25,9 +25,13 @@ as-built diagram, then lists what changed from the CIS453 version and why.
 | `docs/models/cis453/*.png` | The CIS453 originals, exported from Visual Paradigm, for comparison |
 | `scripts/models/*.py` | The scripts that draw the three SVGs |
 
-All three diagrams use the same colours: **blue** is as designed in CIS453, **amber** is
-built but changed or re-scoped, **green** was added during the build, **grey dashed** is
-partly built, and **light grey dotted** is in CIS453 but not built or replaced.
+The diagrams are drawn in the same Visual Paradigm style as the CIS453 originals (sky-blue
+boundaries and packages, pale-blue blocks, a `uc` / `bdd` / `sd` frame tab), so the two
+can be compared side by side. What changed is shown the UML way, as a stereotype on the
+element: no keyword means as designed in CIS453, **«changed»** is built but changed or
+re-scoped, **«new»** was added during the build, **«partial»** is only partly built, and
+**«replaced»** is in CIS453 but not built as one element. Notes on the use case diagram
+point to the re-scoped requirements.
 
 ---
 
