@@ -187,6 +187,12 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_demo_preflight.py -v
 
+      # /api/health/db names why the hosted API can't reach its database, and never
+      # shows the connection string. The probe is faked; no network.
+      - name: Pytest — database health check
+        working-directory: .
+        run: python -m pytest api/tests/test_health_db.py -v
+
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
         run: python -m pytest api/tests/test_observability.py api/tests/test_title_matching.py api/tests/test_library_sync_matching.py -v

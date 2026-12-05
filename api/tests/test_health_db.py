@@ -126,7 +126,7 @@ def test_plain_health_still_never_touches_the_database(client_with, monkeypatch)
     assert calls == []
 
 
-async def test_probe_closes_the_connection_after_select_1(monkeypatch):
+def test_probe_closes_the_connection_after_select_1(monkeypatch):
     seen = []
 
     class FakeConn:
@@ -142,6 +142,6 @@ async def test_probe_closes_the_connection_after_select_1(monkeypatch):
 
     monkeypatch.setattr(psycopg.AsyncConnection, "connect", connect)
 
-    await health.probe(POOLER)
+    asyncio.run(health.probe(POOLER))
 
     assert seen == [health.DB_CONNECT_TIMEOUT_SECONDS, "select 1", "closed"]
