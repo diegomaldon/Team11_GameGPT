@@ -163,9 +163,17 @@ def test_add_only_accepts_platforms_without_a_library_api(client, platform):
     assert _add(client, HADES, platform=platform).status_code == 422
 
 
+def _use_shape(monkeypatch, shape: str) -> None:
+    async def catalogue_shape():
+        return shape
+
+    monkeypatch.setattr(repositories, "catalogue_shape", catalogue_shape)
+
+
 def test_add_manual_game_writes_import_method_manual(monkeypatch):
     db = _RecordingDb(result=(HADES,))
     monkeypatch.setattr(repositories, "connection", db.connection)
+    _use_shape(monkeypatch, "legacy")
     user = uuid4()
 
     assert asyncio.run(repositories.add_manual_game(user, "xbox", HADES, "Hades")) is True
@@ -173,6 +181,40 @@ def test_add_manual_game_writes_import_method_manual(monkeypatch):
     assert "import_method" in sql and "'MANUAL'" in sql
     assert "on conflict do nothing" in sql
     assert params == (str(user), "xbox", str(HADES), "Hades")
+
+
+# The hosted owned_games has no platform, title or import_method: each row hangs off the
+# user's platform_accounts row for that platform, which carries import_method. Writing the
+# local columns there failed every add on the live site.
+
+
+def test_hosted_add_goes_through_the_users_platform_account(monkeypatch):
+    db = _RecordingDb(result=(HADES,))
+    monkeypatch.setattr(repositories, "connection", db.connection)
+    _use_shape(monkeypatch, "hosted")
+    user = uuid4()
+
+    assert asyncio.run(repositories.add_manual_game(user, "epic", HADES, "Hades")) is True
+    [(sql, params)] = db.statements
+    sql = " ".join(sql.split())
+    # An existing link for the platform is reused; otherwise one is made, marked MANUAL.
+    assert "insert into public.platform_accounts" in sql
+    assert "on conflict (user_id, platform) do update" in sql
+    assert "'MANUAL'" in sql
+    # The game is stored against that account, and a repeat add is skipped.
+    assert "insert into public.owned_games (user_id, platform_account_id, game_id)" in sql
+    assert "on conflict (platform_account_id, game_id) do nothing" in sql
+    # None of the local schema's columns.
+    assert "title" not in sql and "import_method)" not in sql.split("owned_games")[1]
+    assert params == (str(user), "EPIC", f"manual-{user}", str(user), str(HADES))
+
+
+def test_hosted_add_reports_a_skipped_duplicate(monkeypatch):
+    db = _RecordingDb(result=None)
+    monkeypatch.setattr(repositories, "connection", db.connection)
+    _use_shape(monkeypatch, "hosted")
+
+    assert asyncio.run(repositories.add_manual_game(uuid4(), "xbox", HADES, "Hades")) is False
 
 
 # ── AC: duplicate entry prevented ──
@@ -193,6 +235,7 @@ def test_add_manual_game_reports_a_skipped_duplicate(monkeypatch):
     """The unique index skipped the insert, so RETURNING gave no row."""
     db = _RecordingDb(result=None)
     monkeypatch.setattr(repositories, "connection", db.connection)
+    _use_shape(monkeypatch, "legacy")
 
     assert asyncio.run(repositories.add_manual_game(uuid4(), "epic", HADES, "Hades")) is False
 
