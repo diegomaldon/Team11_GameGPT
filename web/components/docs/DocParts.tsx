@@ -71,20 +71,20 @@ export function DocHero({
       <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-[var(--label)]">
         GameGPT docs · {doc.title}
       </p>
-      <h1 className="font-display text-[40px] leading-[1.05] sm:text-[56px]">{title}</h1>
+      <h1 className="font-display text-[36px] leading-[1.05] sm:text-[56px]">{title}</h1>
       <p className="max-w-3xl text-[17px] leading-relaxed text-[var(--ink-soft)] sm:text-[19px]">
         {lede}
       </p>
       {stats && (
-        <dl className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
           {stats.map((s) => (
             <div
               key={s.label}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5"
+              className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5"
             >
               <dt className="sr-only">{s.label}</dt>
               <dd className="flex flex-col gap-1">
-                <span className="font-display text-[34px] leading-none text-emerald-700">
+                <span className="font-display text-[28px] leading-none text-emerald-700 sm:text-[34px]">
                   {s.value}
                 </span>
                 <span className="text-[13px] leading-snug text-[var(--ink-faint)]">{s.label}</span>
@@ -158,7 +158,7 @@ export function Panel({
   return (
     <div
       className={cx(
-        "rounded-2xl border bg-[var(--surface)] p-6",
+        "min-w-0 rounded-2xl border bg-[var(--surface)] p-5 sm:p-6",
         tones[tone],
         className,
       )}
@@ -197,7 +197,7 @@ export function Pill({
 /** A diagram on a white board (the SVGs are drawn on white), opening full size on click. */
 export function Diagram({ src, alt, caption }: { src: string; alt: string; caption: React.ReactNode }) {
   return (
-    <figure className="flex flex-col gap-3">
+    <figure className="flex min-w-0 flex-col gap-3">
       <a
         href={src}
         className="block overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-white p-3 transition-shadow hover:shadow-lift"
@@ -223,7 +223,7 @@ export function DataTable({
   rows: React.ReactNode[][];
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-[var(--border)]">
+    <div className="min-w-0 max-w-full overflow-x-auto rounded-2xl border border-[var(--border)]">
       <table className="w-full min-w-[640px] border-collapse text-left text-[14px]">
         <caption className="sr-only">{caption}</caption>
         <thead className="bg-[var(--raised)] text-[12px] uppercase tracking-[0.12em] text-[var(--label)]">
@@ -265,7 +265,7 @@ export function Shell({ lines, label }: { lines: string[]; label: string }) {
   return (
     <pre
       aria-label={label}
-      className="overflow-x-auto rounded-2xl border border-[var(--border)] bg-[#030713] p-5 font-mono text-[13px] leading-relaxed text-[var(--ink-soft)]"
+      className="min-w-0 max-w-full overflow-x-auto rounded-2xl border border-[var(--border)] bg-[#030713] p-4 font-mono sm:p-5 text-[13px] leading-relaxed text-[var(--ink-soft)]"
     >
       {lines.map((l, i) => (
         <span key={i} className={cx("block", l.startsWith("#") && "text-[var(--ink-faint)]")}>
@@ -288,7 +288,7 @@ export function Steps({ steps }: { steps: { title: string; body: React.ReactNode
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-display text-[18px] text-[var(--on-accent)]">
             {i + 1}
           </span>
-          <div className="flex flex-col gap-1 pt-1.5">
+          <div className="flex min-w-0 flex-col gap-1 pt-1.5">
             <h3 className="text-[17px] font-semibold text-[var(--heading)]">{s.title}</h3>
             <div className="text-[15px] leading-relaxed text-[var(--ink-soft)]">{s.body}</div>
           </div>

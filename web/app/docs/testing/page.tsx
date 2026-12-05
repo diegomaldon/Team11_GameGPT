@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { docJsonLd, docMetadata } from "@/lib/seo";
 import {
   Code,
   Contents,
@@ -14,10 +16,11 @@ import {
 // TM11-95: docs/TESTING.md as a page. The suite counts and main's coverage are from the
 // final report (docs/FINAL_REPORT.md, Sprint metrics), counted on 2026-12-03.
 
-export const metadata: Metadata = {
-  title: "Testing · GameGPT docs",
-  description: "GameGPT's test suites and the coverage gate CI holds every change to.",
-};
+const TITLE = "Testing";
+const DESCRIPTION =
+  "GameGPT's test suites, what CI runs on every change, and the coverage gate.";
+
+export const metadata: Metadata = docMetadata("/docs/testing", TITLE, DESCRIPTION);
 
 const SUITES = [
   { name: "Web unit and component", tool: "Vitest", job: "Unit tests", detail: "Pages, components and the API client, with the API mocked." },
@@ -37,6 +40,7 @@ const FLOORS = [
 export default function TestingPage() {
   return (
     <article>
+      <JsonLd data={docJsonLd("/docs/testing", TITLE, DESCRIPTION)} />
       <DocHero
         slug="testing"
         title="How GameGPT is tested"

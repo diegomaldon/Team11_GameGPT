@@ -4,8 +4,13 @@
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DOCS, REPO_URL, docBySlug } from "@/components/docs/DocParts";
+import NotFound from "../not-found";
+
+// The nav marks the current page from the URL.
+const nav = vi.hoisted(() => ({ pathname: "/docs/testing" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 import DocsLayout from "./layout";
 import DocsHome from "./page";
 import ArchitecturePage from "./architecture/page";
@@ -52,6 +57,32 @@ describe("the docs hub", () => {
   });
 });
 
+describe("the docs nav", () => {
+  it("marks only the current page", () => {
+    nav.pathname = "/docs/testing";
+    const out = html(<DocsLayout><p /></DocsLayout>);
+    expect(out.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(out).toMatch(/<a[^>]*aria-current="page"[^>]*>Testing</);
+  });
+
+  it("marks nothing on the hub", () => {
+    nav.pathname = "/docs";
+    expect(html(<DocsLayout><p /></DocsLayout>)).not.toContain("aria-current");
+  });
+});
+
+describe("the 404 page", () => {
+  const out = html(<NotFound />);
+
+  it("says the page doesn't exist and offers the app and every doc", () => {
+    expect(out.match(/<h1/g)).toHaveLength(1);
+    expect(out).toContain("This page doesn&#x27;t exist");
+    expect(out).toContain('href="/"');
+    expect(out).toContain('href="/docs"');
+    for (const d of DOCS) expect(out).toContain(`href="/docs/${d.slug}"`);
+  });
+});
+
 describe.each(DOCS.map((d) => d.slug))("the %s page", (slug) => {
   const Page = PAGES[slug];
   const out = html(<Page />);
@@ -83,6 +114,13 @@ describe.each(DOCS.map((d) => d.slug))("the %s page", (slug) => {
 
   it("source file exists in the repo", () => {
     expect(existsSync(join(REPO, docBySlug(slug).source))).toBe(true);
+  });
+
+  it("carries parseable TechArticle JSON-LD for its own URL", () => {
+    const [json] = [...out.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => m[1]);
+    const graph = JSON.parse(json)["@graph"];
+    expect(graph[0]["@type"]).toBe("TechArticle");
+    expect(graph[0].url).toBe(`https://team11-gamegpt.vercel.app/docs/${slug}`);
   });
 });
 
