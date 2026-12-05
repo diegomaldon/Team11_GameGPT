@@ -79,13 +79,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors max-[389px]:px-1.5 max-[389px]:text-[13px] lg:flex-none",
+                  "flex min-h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors max-sm:px-1.5 max-sm:text-[13px] lg:flex-none",
                   active
                     ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
                     : "font-medium text-[var(--ink-faint)] hover:bg-[var(--raised)] hover:text-[var(--heading)]",
                 )}
               >
-                <Icon className="h-[18px] w-[18px] max-[389px]:hidden" />
+                <Icon className="h-[18px] w-[18px] max-sm:hidden" />
                 {label}
               </Link>
             );
@@ -150,10 +150,12 @@ function AccountMenu({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 items-center gap-3 rounded-full border border-[var(--border)] py-1 pl-4 pr-1 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)]"
+        className="flex min-h-11 items-center gap-3 rounded-full border border-[var(--border)] py-1 pl-4 pr-1 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-[var(--raised)] max-[359px]:gap-1 max-[359px]:pl-1"
       >
-        <span className="max-w-[14ch] truncate">{name}</span>
-        <ChevronDown className="h-4 w-4 text-[var(--ink-faint)]" />
+        {/* Below 360px the name would push the menu onto its own row: only the avatar shows,
+            and the name stays the button's accessible name. */}
+        <span className="max-w-[14ch] truncate max-[359px]:sr-only">{name}</span>
+        <ChevronDown className="h-4 w-4 text-[var(--ink-faint)] max-[359px]:order-last" />
         <Avatar name={name} size={34} />
       </button>
 
