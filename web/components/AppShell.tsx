@@ -56,17 +56,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         Skip to main content
       </a>
-      <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-8 sm:py-5 lg:px-12">
+      {/* One row only from lg: logo, the four tabs and the account menu need about 790px, so
+          from sm to md they overflowed by ~40px (the 768px quarantine in docs/E2E.md). Below
+          lg the tabs get their own full-width row. */}
+      <header className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:px-8 sm:py-5 lg:flex-nowrap lg:px-12">
         <Link
           href="/"
-          className="flex-1 font-display text-[26px] leading-none text-[var(--heading)] sm:basis-0"
+          className="flex-1 font-display text-[26px] leading-none text-[var(--heading)] lg:basis-0"
         >
           GameGPT
         </Link>
 
         <nav
           aria-label="Main"
-          className="order-3 flex w-full justify-between gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-[5px] sm:order-none sm:w-auto sm:justify-start"
+          className="order-3 flex w-full justify-between gap-1 rounded-full border border-[var(--border)] bg-[var(--surface)] p-[5px] lg:order-none lg:w-auto lg:justify-start"
         >
           {NAV.map(({ href, label, Icon }) => {
             const active = isActive(pathname, href);
@@ -76,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={active ? "page" : undefined}
                 className={cx(
-                  "flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors max-[389px]:px-1.5 max-[389px]:text-[13px] sm:flex-none",
+                  "flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sm transition-colors max-[389px]:px-1.5 max-[389px]:text-[13px] lg:flex-none",
                   active
                     ? "bg-[var(--accent)] font-semibold text-[var(--on-accent)]"
                     : "font-medium text-[var(--ink-faint)] hover:bg-[var(--raised)] hover:text-[var(--heading)]",
@@ -89,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="flex flex-1 justify-end sm:basis-0">
+        <div className="flex flex-1 justify-end lg:basis-0">
           <AccountMenu name={displayName} email={email} onSignOut={handleSignOut} />
         </div>
       </header>

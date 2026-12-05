@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { docJsonLd, docMetadata } from "@/lib/seo";
 import {
   Code,
   Contents,
@@ -14,10 +16,11 @@ import {
 
 // TM11-95: docs/MODELS.md (TM11-92) as a page.
 
-export const metadata: Metadata = {
-  title: "Models, as built · GameGPT docs",
-  description: "The CIS453 SysML and UML models reconciled with what Team 11 built.",
-};
+const TITLE = "Models, as built";
+const DESCRIPTION =
+  "The CIS453 SysML and UML models reconciled with what Team 11 built, requirement by requirement.";
+
+export const metadata: Metadata = docMetadata("/docs/models", TITLE, DESCRIPTION);
 
 type Status = "Met" | "Re-scoped" | "Partly met";
 
@@ -60,6 +63,7 @@ export default function ModelsPage() {
   const count = (s: Status) => REQUIREMENTS.filter((r) => r.status === s).length;
   return (
     <article>
+      <JsonLd data={docJsonLd("/docs/models", TITLE, DESCRIPTION)} />
       <DocHero
         slug="models"
         title="The models, as built"

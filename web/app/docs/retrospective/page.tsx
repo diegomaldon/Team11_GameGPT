@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { docJsonLd, docMetadata } from "@/lib/seo";
 import {
   Contents,
   DataTable,
@@ -12,10 +14,11 @@ import {
 // TM11-95: docs/RETROSPECTIVE.md (TM11-97) as a page. Sprint 12 uses the final report's
 // later count (59 of 67 points done on 2026-12-03); the sprint closes on 2026-12-08.
 
-export const metadata: Metadata = {
-  title: "Retrospective · GameGPT docs",
-  description: "Velocity across 13 sprints, how well estimates predicted effort, and what we'd change.",
-};
+const TITLE = "Retrospective";
+const DESCRIPTION =
+  "Velocity across 13 sprints, how well story points predicted effort, and what we would change.";
+
+export const metadata: Metadata = docMetadata("/docs/retrospective", TITLE, DESCRIPTION);
 
 const VELOCITY = [
   { sprint: "1", committed: 32, done: 32 },
@@ -68,6 +71,7 @@ export default function RetrospectivePage() {
   const avg = (total / steady.length).toFixed(1);
   return (
     <article>
+      <JsonLd data={docJsonLd("/docs/retrospective", TITLE, DESCRIPTION)} />
       <DocHero
         slug="retrospective"
         title="What 13 sprints taught us"
@@ -97,11 +101,11 @@ export default function RetrospectivePage() {
           <div
             role="img"
             aria-label={`Bar chart: Sprints 1 to 11 and EC finished between 21 and 32 points each, ${avg} on average. Sprint 12 committed 67 and had finished 59 by December 3.`}
-            className="flex h-72 items-end gap-2 sm:gap-3"
+            className="flex h-64 items-end gap-1 sm:h-72 sm:gap-3"
           >
             {VELOCITY.map((v) => (
-              <div key={v.sprint} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
-                <span className="text-[12px] font-semibold text-[var(--heading)]">{v.done}</span>
+              <div key={v.sprint} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
+                <span className="text-[10px] font-semibold text-[var(--heading)] sm:text-[12px]">{v.done}</span>
                 <div
                   className="relative w-full rounded-t-lg border border-dashed border-[var(--border-strong)]"
                   style={{ height: `${(v.committed / max) * 100}%` }}
@@ -111,7 +115,7 @@ export default function RetrospectivePage() {
                     style={{ height: `${(v.done / v.committed) * 100}%` }}
                   />
                 </div>
-                <span className="text-[12px] text-[var(--ink-faint)]">{v.sprint}</span>
+                <span className="text-[10px] text-[var(--ink-faint)] sm:text-[12px]">{v.sprint}</span>
               </div>
             ))}
           </div>

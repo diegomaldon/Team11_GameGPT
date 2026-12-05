@@ -1,8 +1,12 @@
 import Link from "next/link";
 import { DOCS, REPO_URL } from "@/components/docs/DocParts";
+import { DocsNav } from "@/components/docs/DocsNav";
 
 // TM11-95: the public project docs. Outside the (app) group on purpose, so no sign-in
 // is needed: the Open House poster links here by QR code.
+//
+// On a phone the header is two rows (name and Try GameGPT, then the nav scrolling
+// sideways) and scrolls away with the page; from md up it's one row and stays put.
 export default function DocsLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
@@ -12,31 +16,23 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-8">
+      <header className="z-40 border-b border-[var(--border)] bg-[var(--bg)]/90 backdrop-blur md:sticky md:top-0">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 sm:gap-x-6 py-3 sm:px-8 sm:py-4">
           <Link href="/docs" className="font-display text-[22px] leading-none">
             GameGPT <span className="text-[15px] text-[var(--ink-faint)]">docs</span>
           </Link>
-          <nav aria-label="Docs" className="flex flex-1 flex-wrap gap-1">
-            {DOCS.map((d) => (
-              <Link
-                key={d.slug}
-                href={`/docs/${d.slug}`}
-                className="rounded-full px-3 py-2 text-[14px] text-[var(--ink-soft)] transition-colors hover:bg-[var(--raised)] hover:text-[var(--heading)]"
-              >
-                {d.title}
-              </Link>
-            ))}
-          </nav>
           <Link
             href="/"
-            className="rounded-full bg-[var(--accent)] px-4 py-2 text-[14px] font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-hover)]"
+            className="shrink-0 rounded-full bg-[var(--accent)] px-3 py-2 text-[14px] font-semibold sm:px-4 text-[var(--on-accent)] hover:bg-[var(--accent-hover)] sm:order-last"
           >
             Try GameGPT
           </Link>
+          <div className="w-full sm:w-auto sm:flex-1">
+            <DocsNav docs={DOCS} />
+          </div>
         </div>
       </header>
-      <main id="doc-main" className="mx-auto max-w-6xl px-5 pb-20 pt-12 sm:px-8">
+      <main id="doc-main" className="mx-auto max-w-6xl px-5 pb-20 pt-10 sm:px-8 sm:pt-12">
         {children}
       </main>
       <footer className="border-t border-[var(--border)]">

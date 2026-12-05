@@ -118,9 +118,16 @@ flake:
 
 ### Currently quarantined
 
-| Test | Since | Why | Unblocks it |
-|---|---|---|---|
-| `responsive.spec.ts` › 768px › discover / library / history / settings (signed in) | 2026-12-02 | Not flaky. A real layout bug: at 768px the header's account button ends at ~809px, so every signed-in page scrolls sideways by ~40px (`scrollWidth` 805). Fails on `main` too. Since the TM11-142 header. | Fix the header at the `md` breakpoint (TM11-96 triage) |
+None.
+
+The 768px signed-in pages (`responsive.spec.ts`) were quarantined from 2026-12-02 to
+2026-12-04. At that width the header's account button ended at ~809px, so every
+signed-in page scrolled sideways. The header now keeps the tabs on their own row below
+`lg` (1024px), and the tests run in the gated suite again.
+
+The public docs and the 404 page have their own spec, `docs.spec.ts` (TM11-95). It runs
+the same layout checks (`e2e/layout.ts`) at 320, 375, 768 and 1440px, plus the docs
+header on a phone, JSON-LD, link-preview tags and the favicon.
 
 ## Found while building this
 

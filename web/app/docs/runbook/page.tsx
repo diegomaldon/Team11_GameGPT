@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { docJsonLd, docMetadata } from "@/lib/seo";
 import {
   Code,
   Contents,
@@ -14,10 +16,11 @@ import {
 
 // TM11-95: docs/RUNBOOK.md as a page. Variable names only; no values are ever shown.
 
-export const metadata: Metadata = {
-  title: "Runbook · GameGPT docs",
-  description: "Setting GameGPT up, deploying it, rolling it back and resetting the demo account.",
-};
+const TITLE = "Runbook";
+const DESCRIPTION =
+  "Setting GameGPT up, deploying it, rolling it back and resetting the demo account.";
+
+export const metadata: Metadata = docMetadata("/docs/runbook", TITLE, DESCRIPTION);
 
 const TROUBLE = [
   {
@@ -45,6 +48,7 @@ const TROUBLE = [
 export default function RunbookPage() {
   return (
     <article>
+      <JsonLd data={docJsonLd("/docs/runbook", TITLE, DESCRIPTION)} />
       <DocHero
         slug="runbook"
         title="Running GameGPT"
@@ -93,7 +97,7 @@ export default function RunbookPage() {
               "python -m api.run        # http://localhost:8000",
             ]}
           />
-          <div className="flex flex-col gap-5">
+          <div className="flex min-w-0 flex-col gap-5">
             <Shell
               label="Web app"
               lines={["cd web && npm install && npm run dev   # http://localhost:3000"]}

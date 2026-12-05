@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { JsonLd } from "@/components/JsonLd";
+import { docJsonLd, docMetadata } from "@/lib/seo";
 import Link from "next/link";
 import {
   Code,
@@ -13,10 +15,11 @@ import {
 
 // TM11-95: docs/ARCHITECTURE.md as a page.
 
-export const metadata: Metadata = {
-  title: "Architecture · GameGPT docs",
-  description: "How GameGPT turns a plain-words query into three games you don't own.",
-};
+const TITLE = "Architecture";
+const DESCRIPTION =
+  "How GameGPT turns a plain-words query into three games you don't own: the services, the data model and where it runs.";
+
+export const metadata: Metadata = docMetadata("/docs/architecture", TITLE, DESCRIPTION);
 
 const BLOCKS = [
   { block: "Embedding", cls: "EmbeddingService", job: "Turns text into a 384-number vector, locally." },
@@ -47,6 +50,7 @@ const LLM_CHAIN = [
 export default function ArchitecturePage() {
   return (
     <article>
+      <JsonLd data={docJsonLd("/docs/architecture", TITLE, DESCRIPTION)} />
       <DocHero
         slug="architecture"
         title="How GameGPT is built"

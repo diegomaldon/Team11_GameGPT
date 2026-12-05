@@ -1,15 +1,33 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DOCS } from "@/components/docs/DocParts";
+import { JsonLd } from "@/components/JsonLd";
+import { OG_IMAGE, hubJsonLd } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Docs · GameGPT",
   description: "How GameGPT was designed, built, tested and run.",
+  alternates: { canonical: "/docs" },
+  openGraph: {
+    type: "website",
+    url: "/docs",
+    siteName: "GameGPT",
+    title: "How GameGPT was built",
+    description: "How GameGPT was designed, built, tested and run.",
+    images: [OG_IMAGE],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "How GameGPT was built",
+    description: "How GameGPT was designed, built, tested and run.",
+    images: [OG_IMAGE],
+  },
 };
 
 export default function DocsHome() {
   return (
     <div className="flex flex-col gap-12">
+      <JsonLd data={hubJsonLd(DOCS)} />
       <header className="flex flex-col gap-5">
         <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-[var(--label)]">
           CIS454 · Team 11 · Fall 2026
