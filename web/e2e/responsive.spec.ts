@@ -19,7 +19,10 @@ import { expectControlsNotClipped, expectNoHorizontalScroll } from "./layout";
 const VIEWPORTS = [
   { label: "320-small", width: 320, height: 640 }, // smallest width WCAG reflow targets
   { label: "360-android", width: 360, height: 780 }, // common Android width
-  { label: "375-mobile", width: 375, height: 812 }, // iPhone-class width
+  { label: "375-mobile", width: 375, height: 812 }, // iPhone SE / mini width
+  { label: "390-iphone", width: 390, height: 844 }, // iPhone 12 to 16
+  { label: "412-android", width: 412, height: 915 }, // Pixel and most large Android phones
+  { label: "430-iphone-max", width: 430, height: 932 }, // iPhone Pro Max / Plus
   { label: "768-tablet", width: 768, height: 1024 }, // iPad-class width / md breakpoint
   { label: "1440-desktop", width: 1440, height: 900 }, // laptop width
 ] as const;
