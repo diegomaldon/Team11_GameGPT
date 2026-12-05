@@ -223,7 +223,7 @@ refresh).
 
 New in TM11-92. `POST /api/recommend` on `main`, in order:
 
-1. **Request:** Discover calls `recommend(query)` with the Supabase token and a 15 s
+1. **Request:** Discover calls `recommend(query)` with the Supabase token and a 45 s
    timeout (`web/lib/api/client.ts`). `TokenVerifier` resolves the user or returns 401.
 2. **Reads in parallel:** the library fingerprint (`DeduplicationService`) and the feedback
    profile (`FeedbackWeighting.load_profile`). Both fail soft.

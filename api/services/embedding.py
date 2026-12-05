@@ -18,6 +18,7 @@ import asyncio
 import hashlib
 import math
 import os
+import threading
 from dataclasses import dataclass
 
 from api.config import get_settings
@@ -73,6 +74,10 @@ class EmbeddedText:
 class EmbeddingService:
     # Cache the loaded SentenceTransformer across instances in this process.
     _shared_model = None  # type: ignore[var-annotated]
+    # One load at a time. Startup warms the model in the background, and a search that
+    # arrives before that finishes must wait for it, not start a second load: on a small
+    # instance that doubles the time and the memory.
+    _load_lock = threading.Lock()
 
     def __init__(self, model=_UNSET, *, use_stub: bool | None = None) -> None:
         settings = get_settings()
@@ -93,9 +98,11 @@ class EmbeddingService:
 
     def _load(self):
         if EmbeddingService._shared_model is None:
-            from sentence_transformers import SentenceTransformer
+            with EmbeddingService._load_lock:
+                if EmbeddingService._shared_model is None:  # another thread may have loaded it
+                    from sentence_transformers import SentenceTransformer
 
-            EmbeddingService._shared_model = SentenceTransformer(self._model_name)
+                    EmbeddingService._shared_model = SentenceTransformer(self._model_name)
         return EmbeddingService._shared_model
 
     def _encode(self, texts: list[str]) -> list[list[float]]:

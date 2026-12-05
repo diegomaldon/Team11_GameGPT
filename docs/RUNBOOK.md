@@ -475,9 +475,13 @@ Set these in each dashboard. None are committed (`sync: false` in `render.yaml`)
 3. **Check it's live:**
    ```bash
    curl -s https://<render-url>/api/health        # {"status":"ok","commit":"<sha>"}
+   curl -s https://<render-url>/api/health/db     # {"status":"ok","database":"ok",...}
    ```
-   `commit` should be the merge commit's sha, because Render sets `RENDER_GIT_COMMIT`. Then
-   open the Vercel URL, sign in as the demo account and run one search.
+   `commit` should be the merge commit's sha, because Render sets `RENDER_GIT_COMMIT`.
+   `/api/health` never touches the database, so check `/api/health/db` too. If it answers
+   503, its `database` field names the problem, and `hint` says which setting to fix (for
+   example `direct_host`: `DATABASE_URL` is the IPv6-only direct host, not the Session
+   pooler). Then open the Vercel URL, sign in as the demo account and run one search.
 4. **Before a live demo:** the full checklist, walkthrough and fallbacks are in
    [DEMO_SCRIPT.md](DEMO_SCRIPT.md) (TM11-94). In short:
    - The free Render plan sleeps after ~15 minutes idle and takes about a minute to wake.

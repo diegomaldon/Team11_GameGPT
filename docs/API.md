@@ -136,6 +136,37 @@ Liveness check; also the Render health-check path.
 { "status": "ok", "commit": "48bf46f" }
 ```
 `commit` is the deployed git SHA (`GIT_COMMIT` / `RENDER_GIT_COMMIT`), or `"dev"`.
+It never touches the database, so it stays 200 when the database is unreachable: use
+the check below for that.
+
+---
+
+## `GET /api/health/db`
+
+Opens one database connection, runs `select 1` and closes it (5 s connect timeout).
+Not the Render health-check path, so a database outage never restarts the API. Run it
+after a deploy, or when every search returns `search_failed`.
+
+**200**
+```json
+{ "status": "ok", "database": "ok", "took_ms": 42 }
+```
+
+**503** — `database` says what to fix, and `hint` says how. Neither ever contains the
+connection string, its host or its password.
+```json
+{ "status": "error", "database": "direct_host", "hint": "DATABASE_URL uses the direct db.<project>.supabase.co host, …" }
+```
+
+| `database` | Meaning |
+|---|---|
+| `not_configured` | `DATABASE_URL` isn't set |
+| `direct_host` | it's the IPv6-only `db.<project>.supabase.co` host, unreachable from Render (found without connecting) |
+| `invalid_url` | it isn't a Postgres connection string |
+| `host_not_found` | the host name doesn't resolve |
+| `auth_failed` | the user or password was rejected |
+| `timeout` | no answer within the timeout |
+| `unreachable` | any other connection failure |
 
 ---
 
@@ -212,7 +243,7 @@ query and its results to the user's history in the background (TM11-64).
 ```
 - If the LLM's answer is malformed or the call fails, it's retried once, then the
   next configured provider is tried, all within 7.5 s, so a hung model can't
-  outlast REQ040's 10 s or the web client's 15 s timeout. If they all fail, the API still answers 200
+  outlast REQ040's 10 s or the web client's 45 s timeout. If they all fail, the API still answers 200
   with the top unowned search results in retrieval order (each with a reason)
   and `notice.code = "ranking_degraded"`, never a 502. The results are shown with
   the notice above them; nothing else changes for the client.

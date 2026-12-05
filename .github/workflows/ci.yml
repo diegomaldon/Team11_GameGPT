@@ -187,6 +187,12 @@ jobs:
         working-directory: .
         run: python -m pytest api/tests/test_demo_preflight.py -v
 
+      # /api/health/db names why the hosted API can't reach its database, and never
+      # shows the connection string. The probe is faked; no network.
+      - name: Pytest — database health check
+        working-directory: .
+        run: python -m pytest api/tests/test_health_db.py -v
+
       - name: Pytest — structured logging, redaction, title matching
         working-directory: .
         run: python -m pytest api/tests/test_observability.py api/tests/test_title_matching.py api/tests/test_library_sync_matching.py -v
@@ -233,6 +239,13 @@ jobs:
       - name: Pytest — disconnect platform
         working-directory: .
         run: python -m pytest api/tests/test_library_disconnect.py -v
+
+      # GET /api/health/db names why the API can't reach its database (unset URL,
+      # the IPv6-only direct host, bad host, password, timeout) without echoing the
+      # URL. The connection is faked.
+      - name: Pytest — database health check
+        working-directory: .
+        run: python -m pytest api/tests/test_health_db.py -v
 
       # TM11-39. Retry, resume after failure and "model and dimensions on every
       # row" are acceptance criteria. The model and DB are faked, so no torch here.
