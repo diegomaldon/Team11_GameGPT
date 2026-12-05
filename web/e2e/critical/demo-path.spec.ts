@@ -232,6 +232,18 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
 
   let queryId = "";
   let picks: { rank: number; title: string; game_id: string | null }[] = [];
+  // Discover prefetches every pick's details as soon as the results render, so the GET
+  // for a game can finish before its card is clicked, and the click is then served from
+  // the cache with no request at all. Record every detail response from here on, rather
+  // than waiting for one after the click, which raced the prefetch.
+  const detailStatus = new Map<string, number>();
+  page.on("response", (r) => {
+    const url = r.url();
+    if (r.request().method() === "GET" && url.startsWith(`${API_URL}/api/games/`) && !url.endsWith("/views")) {
+      detailStatus.set(decodeURIComponent(url.slice(`${API_URL}/api/games/`.length)), r.status());
+    }
+  });
+
   await test.step("run a query", async () => {
     await page.goto("/");
     const answered = page.waitForResponse(`${API_URL}/api/recommend`);
@@ -252,10 +264,10 @@ test("the demo path: register, link Steam, sync, query, open a game, leave feedb
 
   await test.step("open a game's detail", async () => {
     const first = picks[0];
-    const loaded = page.waitForResponse((r) => r.url().startsWith(`${API_URL}/api/games/`)
-      && r.request().method() === "GET");
+    expect(first.game_id).toBeTruthy();
     await page.getByRole("button", { name: `${first.title}, open details` }).click();
-    expect((await loaded).status()).toBe(200);
+    // Loaded by the prefetch or by the click, whichever came first.
+    await expect.poll(() => detailStatus.get(first.game_id!)).toBe(200);
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: first.title })).toBeVisible();
     await expect(dialog.getByRole("list", { name: "Genres and tags" })).toBeVisible();
