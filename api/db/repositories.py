@@ -809,18 +809,42 @@ async def get_game_detail(game_id: UUID) -> GameDetail | None:
 async def add_manual_game(user_id: UUID, platform: str, game_id: UUID, title: str) -> bool:
     """Add one hand-picked game with import_method MANUAL. False if already owned.
 
-    `on conflict do nothing` relies on owned_games_user_platform_manual_game_key
-    (TM11-55), so two adds racing each other still store one row. Safe to retry.
+    Legacy: `on conflict do nothing` relies on owned_games_user_platform_manual_game_key
+    (TM11-55), so two adds racing each other still store one row.
+
+    Hosted: owned_games has no platform, title or import_method. Each row hangs off the
+    user's platform_accounts row for that platform, so one statement reuses that row (a
+    linked Xbox account, say) or makes one marked MANUAL, then adds the game against it.
+    owned_games_account_game_key skips a repeat. Safe to retry on either shape.
     """
+    if await catalogue_shape() == "hosted":
+        sql = (
+            "with account as ("
+            "insert into public.platform_accounts "
+            "(user_id, platform, platform_user_id, import_method) "
+            "values (%s, %s, %s, 'MANUAL') "
+            # A no-op update, so RETURNING gives the existing row's id too.
+            "on conflict (user_id, platform) do update set user_id = excluded.user_id "
+            "returning platform_account_id) "
+            "insert into public.owned_games (user_id, platform_account_id, game_id) "
+            "select %s, platform_account_id, %s from account "
+            "on conflict (platform_account_id, game_id) do nothing "
+            "returning game_id"
+        )
+        # platform_user_id must be unique per platform, so the made-up one names the user.
+        params: tuple = (str(user_id), platform.upper(), f"manual-{user_id}",
+                         str(user_id), str(game_id))
+    else:
+        sql = (
+            "insert into owned_games (user_id, platform, game_id, title, import_method) "
+            "values (%s, %s, %s, %s, 'MANUAL') "
+            "on conflict do nothing "
+            "returning game_id"
+        )
+        params = (str(user_id), platform, str(game_id), title)
     async with connection() as conn:
         async with conn.cursor() as cur:
-            await cur.execute(
-                "insert into owned_games (user_id, platform, game_id, title, import_method) "
-                "values (%s, %s, %s, %s, 'MANUAL') "
-                "on conflict do nothing "
-                "returning game_id",
-                (str(user_id), platform, str(game_id), title),
-            )
+            await cur.execute(sql, params)
             added = await cur.fetchone()
         await conn.commit()
     return added is not None

@@ -141,6 +141,13 @@ failing today only because `DATABASE_URL` is unset by default, so
 `if not exists`, so it is correct against either schema — a no-op on the hosted
 project, and the missing column on a dev box built from `0001_init.sql`.
 
+**Add game is fixed (Dec 5).** `add_manual_game` checks the shape. On hosted it reuses
+the user's `platform_accounts` row for the platform, or makes one marked `MANUAL`
+(`platform_user_id` `manual-<user_id>`), then inserts `(user_id, platform_account_id,
+game_id)` in the same statement. A hand-added Epic or Xbox game therefore shows that
+platform as connected in Settings, and Disconnect removes those games with it. Steam
+sync, the CSV upload and the Xbox import still write the local columns.
+
 Reconciling the two properly is its own story: the core table requires
 `platform_account_id` and `game_id` NOT NULL, so library sync would first have
 to resolve or create a `platform_accounts` row and a `games` row per title.
